@@ -56,8 +56,10 @@ jobs:
         run: |
           docker build -t saree-search:ci .
           echo "--- image size ---"
-          docker image inspect saree-search:ci \
-            --format '{{.RepoTags}} {{printf "%.0f" (divf .Size 1048576)}} MB'
+          # `docker images` already prints a human-readable size. Avoid Go-template
+          # arithmetic here: `divf` is not defined in the runner's template engine,
+          # and a cosmetic reporting line must never be able to fail the build.
+          docker images saree-search:ci --format '{{.Repository}}:{{.Tag}}  {{.Size}}'
 
       - name: Start container
         # No API key is passed. Without one the app uses its deterministic fallback,
