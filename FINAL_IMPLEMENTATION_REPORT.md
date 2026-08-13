@@ -381,6 +381,24 @@ clipboard was cleared immediately afterwards.
 | SKU diversity cap | **PASS** - observed one SKU capped at 2 of 8 results |
 | Startup and runtime errors | **None** in the deployment logs |
 
+
+### Public accessibility verified anonymously
+
+App visibility is "public and searchable", and that was confirmed from outside the
+owner's session rather than assumed: a **separate browser with no Streamlit login**
+loaded the URL (no sign-in redirect), rendered `1059 images - 645 designs` with the
+Gemini badge active, and completed a real search - 8 matches, scores
+79/52/48/42/40/40/40/36, 1537 ms, with a Gemini reply citing colour similarity.
+
+One measurement trap worth recording: `curl -L` **without a cookie jar** on the bare
+URL returns `303 See Other` and appears to bounce to
+`share.streamlit.io/-/auth/app`, which looks exactly like an auth wall. It is not one.
+Community Cloud performs a session-cookie handshake in front of every app, including
+public ones; a cookieless client cannot carry the cookie between hops and loops until
+it exhausts redirects. With `-c/-b` the same anonymous request returns `200`. Verify
+public reachability with a real browser profile or a cookie-enabled client, never with
+bare `curl -L`.
+
 ### Route not taken: Hugging Face Spaces, blocked behind a paid plan
 
 Attempted first and abandoned because it cannot be done at zero cost. Verified against
