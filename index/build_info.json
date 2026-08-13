@@ -1,0 +1,94 @@
+{
+  "built_at": "2026-08-13T00:36:31+00:00",
+  "n_images": 1059,
+  "n_designs_sku": 645,
+  "feed_rows": 1074,
+  "embedding_model": "Marqo/marqo-fashionSigLIP",
+  "embed_dim": 768,
+  "n_tiles": 5,
+  "tile_layout": [
+    [
+      0.0,
+      0.0,
+      1.0,
+      0.34
+    ],
+    [
+      0.0,
+      0.28,
+      1.0,
+      0.62
+    ],
+    [
+      0.0,
+      0.56,
+      1.0,
+      0.9
+    ],
+    [
+      0.0,
+      0.74,
+      1.0,
+      1.0
+    ],
+    [
+      0.52,
+      0.3,
+      1.0,
+      0.95
+    ]
+  ],
+  "colour_feature_dim": 148,
+  "hsv_bins": [
+    8,
+    4,
+    4
+  ],
+  "palette_k": 5,
+  "weight_presets": {
+    "balanced": {
+      "semantic": 0.4,
+      "tile": 0.24,
+      "colour": 0.28,
+      "attribute": 0.08
+    },
+    "colour": {
+      "semantic": 0.24,
+      "tile": 0.14,
+      "colour": 0.56,
+      "attribute": 0.06
+    },
+    "pattern": {
+      "semantic": 0.4,
+      "tile": 0.44,
+      "colour": 0.08,
+      "attribute": 0.08
+    },
+    "fabric": {
+      "semantic": 0.44,
+      "tile": 0.28,
+      "colour": 0.1,
+      "attribute": 0.18
+    }
+  },
+  "vector_store": "faiss.IndexFlatIP (exact cosine)",
+  "score_calibration": {
+    "baseline": -0.17716357111930847,
+    "ceiling": 4.666955471038818,
+    "p10": -0.8594424724578857,
+    "p90": 1.0839983224868774
+  },
+  "tuned_weights": {
+    "semantic": 0.2,
+    "tile": 0.6,
+    "colour": 0.12,
+    "attribute": 0.08
+  },
+  "shipped_weights": {
+    "semantic": 0.4,
+    "tile": 0.24,
+    "colour": 0.28,
+    "attribute": 0.08
+  },
+  "evaluated_at": "2026-08-13T08:08:55+00:00"
+}

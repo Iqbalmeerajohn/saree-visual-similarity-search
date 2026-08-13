@@ -1,0 +1,144 @@
+{
+  "ablation": {
+    "global semantic only": {
+      "design_recall@1": 0.6199649737302977,
+      "design_recall@5": 0.8388791593695272,
+      "design_recall@10": 0.9106830122591943,
+      "design_mrr": 0.7188493480581902,
+      "colour_p@5": 0.5295275590551181,
+      "fabric_p@5": 0.7077625570776256,
+      "technique_p@5": 0.4995391705069125,
+      "composite": 0.669375171861764
+    },
+    "tiles only": {
+      "design_recall@1": 0.7197898423817863,
+      "design_recall@5": 0.8984238178633975,
+      "design_recall@10": 0.9439579684763573,
+      "design_mrr": 0.7967606412202254,
+      "colour_p@5": 0.48661417322834644,
+      "fabric_p@5": 0.7630136986301369,
+      "technique_p@5": 0.5668202764976958,
+      "composite": 0.6700500033907968
+    },
+    "colour only": {
+      "design_recall@1": 0.1243432574430823,
+      "design_recall@5": 0.29597197898423816,
+      "design_recall@10": 0.36427320490367776,
+      "design_mrr": 0.2127936604106738,
+      "colour_p@5": 0.5897637795275591,
+      "fabric_p@5": 0.31552511415525114,
+      "technique_p@5": 0.2046082949308756,
+      "composite": 0.4648314695285118
+    },
+    "semantic + tiles": {
+      "design_recall@1": 0.670753064798599,
+      "design_recall@5": 0.8669001751313485,
+      "design_recall@10": 0.9299474605954466,
+      "design_mrr": 0.7565899563249483,
+      "colour_p@5": 0.5165354330708661,
+      "fabric_p@5": 0.7315068493150685,
+      "technique_p@5": 0.5299539170506913,
+      "composite": 0.6736312940130618
+    },
+    "semantic + tiles + colour": {
+      "design_recall@1": 0.6129597197898424,
+      "design_recall@5": 0.8231173380035026,
+      "design_recall@10": 0.8896672504378283,
+      "design_mrr": 0.7068059887183389,
+      "colour_p@5": 0.5598425196850393,
+      "fabric_p@5": 0.6863013698630137,
+      "technique_p@5": 0.47465437788018433,
+      "composite": 0.6739134149177302
+    },
+    "all four (hand-set)": {
+      "design_recall@1": 0.6129597197898424,
+      "design_recall@5": 0.8266199649737302,
+      "design_recall@10": 0.8931698774080561,
+      "design_mrr": 0.7107115611374437,
+      "colour_p@5": 0.5988188976377953,
+      "fabric_p@5": 0.7191780821917808,
+      "technique_p@5": 0.5096774193548387,
+      "composite": 0.7024964387188568
+    },
+    "tuned": {
+      "design_recall@1": 0.6777583187390543,
+      "design_recall@5": 0.8809106830122592,
+      "design_recall@10": 0.9404553415061296,
+      "design_mrr": 0.7656405268140926,
+      "colour_p@5": 0.5566929133858268,
+      "fabric_p@5": 0.7657534246575344,
+      "technique_p@5": 0.5612903225806453,
+      "composite": 0.7048986482338294
+    },
+    "preset: balanced": {
+      "design_recall@1": 0.6129597197898424,
+      "design_recall@5": 0.8266199649737302,
+      "design_recall@10": 0.8931698774080561,
+      "design_mrr": 0.7107115611374437,
+      "colour_p@5": 0.5988188976377953,
+      "fabric_p@5": 0.7191780821917808,
+      "technique_p@5": 0.5096774193548387,
+      "composite": 0.7024964387188568
+    },
+    "preset: colour": {
+      "design_recall@1": 0.44658493870402804,
+      "design_recall@5": 0.6865148861646234,
+      "design_recall@10": 0.7565674255691769,
+      "design_mrr": 0.5547830886149635,
+      "colour_p@5": 0.6366141732283465,
+      "fabric_p@5": 0.5657534246575343,
+      "technique_p@5": 0.38156682027649774,
+      "composite": 0.648887299170851
+    },
+    "preset: pattern": {
+      "design_recall@1": 0.6654991243432574,
+      "design_recall@5": 0.8809106830122592,
+      "design_recall@10": 0.9369527145359019,
+      "design_mrr": 0.7551239695866281,
+      "colour_p@5": 0.5539370078740157,
+      "fabric_p@5": 0.7630136986301369,
+      "technique_p@5": 0.5576036866359447,
+      "composite": 0.7019601072285175
+    },
+    "preset: fabric": {
+      "design_recall@1": 0.6654991243432574,
+      "design_recall@5": 0.8844133099824869,
+      "design_recall@10": 0.9281961471103327,
+      "design_mrr": 0.7534942859866748,
+      "colour_p@5": 0.604724409448819,
+      "fabric_p@5": 0.7881278538812786,
+      "technique_p@5": 0.5889400921658986,
+      "composite": 0.7314432049723123
+    }
+  },
+  "tuned": {
+    "semantic": 0.2,
+    "tile": 0.6,
+    "colour": 0.12,
+    "attribute": 0.08
+  },
+  "robustness": {
+    "jpeg_q55": 1.0,
+    "jpeg_q55@5": 1.0,
+    "downscale_384": 1.0,
+    "downscale_384@5": 1.0,
+    "bright_+20%": 1.0,
+    "bright_+20%@5": 1.0,
+    "saturation_-25%": 1.0,
+    "saturation_-25%@5": 1.0,
+    "rotate_4deg": 1.0,
+    "rotate_4deg@5": 1.0,
+    "crop_88%": 1.0,
+    "crop_88%@5": 1.0,
+    "white_background": 0.9666666666666667,
+    "white_background@5": 1.0,
+    "mean_self_retrieval@1": 0.9952380952380953
+  },
+  "calibration": {
+    "baseline": -0.17716357111930847,
+    "ceiling": 4.666955471038818,
+    "p10": -0.8594424724578857,
+    "p90": 1.0839983224868774
+  },
+  "n_queries": 571
+}
