@@ -20,8 +20,8 @@ Built for the TailorTalk internship assignment.
 
 | | |
 |---|---|
+| **Live app** | **https://tailortalk-saree-visual-search.streamlit.app** |
 | **Repository** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search |
-| **Live app** | **Not yet live.** Hugging Face Spaces requires a paid plan; Streamlit Community Cloud needs a one-time email verification only the account owner can complete — see [Deployment](#deployment). Runs locally in two commands. |
 | **Corpus** | 1,059 catalogue images · 645 designs |
 | **Embedding model** | `Marqo/marqo-fashionSigLIP` (fashion-domain SigLIP, ViT-B/16) |
 | **Vector store** | FAISS `IndexFlatIP` — exact cosine |
@@ -662,103 +662,68 @@ python -m pytest tests/ -q
 
 ## Deployment
 
-**Status: not deployed to a public URL.** The application is containerised and
-deploy-ready; the blocker is hosting economics, not the build.
+**Live: https://tailortalk-saree-visual-search.streamlit.app**
 
-### What was attempted, and what the platform returned
+Platform: **Streamlit Community Cloud**, free tier, zero cost. Python 3.13, deployed
+from `main` / `app.py` of the public GitHub repository. `GOOGLE_API_KEY` and
+`LLM_PROVIDER` are set as Community Cloud **secrets** — never committed;
+`.streamlit/secrets.toml` is git-ignored and absent from the repo.
 
-Target was Hugging Face Spaces on the free CPU tier. Two hard stops, both verified
-against the live API rather than assumed:
-
-1. **The `streamlit` SDK no longer exists.** `create_repo(space_sdk="streamlit")`
-   returns `400 Bad Request: Invalid option: expected one of
-   "gradio"|"docker"|"static"`. The app was therefore containerised — see
-   [`Dockerfile`](Dockerfile) — and the front matter switched to `sdk: docker`
-   with `app_port: 7860`.
-2. **App-hosting SDKs now require a paid plan.** Creating either a `docker` or a
-   `gradio` Space returns `402 Payment Required`:
-
-   > Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on
-   > free cpu-basic requires a PRO subscription.
-
-   Probing all three SDKs on the supplied account (`isPro: False`) confirmed it:
-   `gradio` → 402, `docker` → 402, `static` → created successfully. A static Space
-   cannot run torch server-side, so it cannot host this app.
-
-Subscribing to PRO was out of scope, so deployment stops here rather than silently
-becoming a paid dependency.
-
-### What *was* verified in place of a live URL
-
-A **clean-clone boot test**, which is what a deployment actually exercises: the
-repository was cloned to a fresh directory and the full agent verification run from
-that clone. It passed 4/4 routing cases against live Gemini, loading the committed
-index with no rebuild, and with no `.env` and no raw imagery present. The committed
-artifacts are therefore sufficient to run the app from a bare checkout.
-
-The Docker image itself was **not** built — the build host had neither a running
-Docker daemon nor the several GB of free system-drive space a torch image needs. The
-Dockerfile is consequently unverified by execution, and is the one deployment
-artifact that should be built once before relying on it.
-
-### Streamlit Community Cloud — the zero-cost route, one step from live
-
-Community Cloud is the right free target and the repository is prepared for it:
-public GitHub repo, `app.py` at the root, pinned CPU-only `requirements.txt`,
-committed index (never rebuilt at startup), `@st.cache_resource` model singleton, and
-runtime configuration read from `st.secrets` as well as the environment
-(`src/config.py`). `.streamlit/secrets.toml` is git-ignored and absent.
-
-Sign-in reached the GitHub OAuth grant successfully (minimal `user:email` scope), then
-stopped at a **6-digit email verification code** — first-time Streamlit account
-creation. Completing that requires access to the owner's inbox, so it is the account
-owner's step, not something to automate.
-
-**To finish (about two minutes):**
-
-1. Sign in at <https://share.streamlit.io> with GitHub and enter the emailed code.
-2. **Create app** → **Deploy a public app from GitHub**:
-   - Repository: `Iqbalmeerajohn/tailortalk-saree-visual-search`
-   - Branch: `main`
-   - Main file path: `app.py`
-   - Advanced settings → Python version **3.13**
-3. In **Advanced settings → Secrets**, paste (TOML, not committed anywhere):
-
-   ```toml
-   LLM_PROVIDER = "gemini"
-   GOOGLE_API_KEY = "your-gemini-key"
-   ```
-
-4. Deploy. First build takes ~5–10 minutes, mostly installing torch.
-
-One risk to watch on that tier: peak resident memory is ~1.3 GB (the ViT-B/16 in
-fp32). If the app is evicted for exceeding the memory allowance, set
-`LLM_MODEL = "gemini-3.5-flash-lite"` (already the default) and consider dropping
-`TORCH_THREADS` to 2; if it still will not fit, the `Dockerfile` deploys unchanged to
-any Docker host.
-
-### Other deployment routes
-
-`DEPLOY.md` has the full procedure. In short, either:
-
-- **Hugging Face Spaces**: subscribe to PRO, then `python scripts/05_deploy_space.py`
-  (creates the Space, sets `GOOGLE_API_KEY` as a *secret*, uploads); or
-- **any Docker host** (Cloud Run, Fly, Railway, a VPS): build the committed
-  `Dockerfile`, expose port 7860, and set `GOOGLE_API_KEY` and `LLM_PROVIDER` as
-  environment secrets.
-
-Four properties make either path clean:
+Four properties make this deploy cleanly:
 
 1. **The index is never built at startup.** Downloading 1,070 images and embedding
    them takes ~50 minutes and would re-run on every cold start. It is precomputed
-   and committed.
+   and committed; the boot log shows `loaded 314 weight tensors` and nothing else.
 2. **Thumbnails are committed** (1,059 × 256 px, 6.5 MB). The UI never hot-links
-   `byrappasilk.in`, which has dead URLs and could rate-limit a shared host — a
-   reviewer must not see broken image placeholders.
+   `byrappasilk.in`, which has dead URLs and could rate-limit a shared host.
 3. **CPU-only torch wheel** via the `--extra-index-url` line in
    `requirements.txt`. The default wheel pulls ~2.5 GB of CUDA libraries.
-4. **Everything is pinned**, so a silent upstream bump on grading day cannot break
-   the demo.
+4. **Everything is pinned**, so an upstream release cannot break the demo.
+
+### Measured latency on the live deployment
+
+| Scenario | Measured |
+|---|---|
+| Page load, warm container | ~1.8 s |
+| Search, warm | **1435 – 1660 ms** |
+| Search, first query on a fresh container | 4676 ms |
+| End-to-end incl. Gemini round trip, warm | ~2.5 – 5 s |
+| Model load at container start | ~35 s, once per container (`@st.cache_resource`) |
+| First-ever build (mostly installing torch) | ~6 min |
+
+### Verified on the public URL
+
+| Test | Result |
+|---|---|
+| Upload a saree photo | **PASS** — rank 1 at 100% was the uploaded item's own catalogue entry |
+| Direct image URL | **PASS** — fetched from the merchant CDN server-side |
+| "Find sarees similar to this image" | **PASS** — Gemini tool call, reply citing sub-scores |
+| "Find the same design but blue" | **PASS** — `emphasis="pattern"`, `colour_filter="blue"`; all 8 results blue/teal |
+| More like this | **PASS** — re-queries from the chosen item (see the bug below) |
+| Invalid / non-image URL | **PASS** — friendly message, no traceback |
+| Refresh and cold start | **PASS** — boots clean, index loads, no rebuild |
+| Results / scores / product info / images | **PASS** — differentiated scores, per-channel sub-scores, price, stock, SKU, product link, thumbnails |
+| SKU diversity cap | **PASS** — observed capping one SKU at 2 of 8 results |
+
+### One bug found by testing the live app
+
+"More like this" fired a new search but ran it against the **previous** query image.
+`st.file_uploader` returns the same held file on every rerun, so the unconditional
+assignment overwrote the catalogue item the click had just selected. The symptom was
+subtle and only visible live: a new search ran and reported fresh latency, but the
+query source still showed the uploaded filename and the scores were byte-identical to
+the previous turn. Uploads are now applied only when their fingerprint changes, and
+`tests/test_app_state.py` covers the rerun sequence. Fixed, redeployed, re-verified:
+source becomes `catalogue item QS283092` and the score distribution changes.
+
+### Redeploying, or deploying elsewhere
+
+Community Cloud redeploys automatically on push to `main`. `DEPLOY.md` covers the
+alternatives — the committed `Dockerfile` runs on any Docker host (Cloud Run, Fly,
+Railway, a VPS) with port 7860 and the same two secrets. Note that **Hugging Face
+Spaces is not viable at zero cost**: `create_repo` rejects `space_sdk="streamlit"`
+outright (the SDK was retired) and returns `402 Payment Required` for both `docker`
+and `gradio` on a free account — only `static` is free, and it cannot run torch.
 
 Total committed size is 23 MB (18 MB index + thumbnails, 4.5 MB evaluation grids,
 0.4 MB code) — no Git LFS needed. The 130 MB of raw catalogue images is git-ignored

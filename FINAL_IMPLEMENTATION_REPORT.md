@@ -17,15 +17,14 @@
 | 5 | Well-designed callable tool schema | **DONE** | Two typed tools; closed `emphasis` enum; per-channel sub-scores returned. `src/agent/tools.py` |
 | 6 | Improve search quality beyond a naive embedding lookup | **DONE** | Eight interventions, ablated and measured. See §4 |
 | 7 | Chat frontend | **DONE** | Streamlit; all UI paths tested locally |
-| 8 | **Deploy to a public URL** | **NOT DONE** | Two zero-cost routes attempted. HF Spaces requires a paid plan; Streamlit Community Cloud stopped at a one-time emailed verification code (account creation). See §7 |
+| 8 | **Deploy to a public URL** | **DONE** | **https://tailortalk-saree-visual-search.streamlit.app** — Streamlit Community Cloud, free tier, opened and tested end to end. See §7 |
 | 9 | Documentation of decisions and trade-offs | **DONE** | `README.md`, this report |
-| 10 | Tests | **DONE** | 79 tests, all passing |
+| 10 | Tests | **DONE** | 85 tests, all passing |
 | 11 | Push to GitHub | **DONE** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search — public, `main`, 16 commits, 1,133 files, verified clean |
 
-**10 of 11 done. The single gap is the live public URL.** The cause is external in both
-attempted routes — a platform pricing change, and an email-verification step only the
-account owner can complete — rather than an implementation problem. §7 records the
-exact API responses and screens.
+**All 11 requirements are DONE.** The application is live, publicly reachable, and was
+tested end to end against the deployed URL — including one bug that only surfaced
+under live testing and was fixed and re-verified (§4, §7).
 
 ---
 
@@ -239,6 +238,19 @@ border-median backdrop estimation + inward flood-fill + largest-connected-compon
 so interior light fabric is unreachable from the frame edge and survives. Two
 regression tests cover this and the related prop-inclusion failure.
 
+**6. A held file upload clobbered the query image on every rerun.**
+
+Found only by testing the deployed app. `st.file_uploader` returns the same file
+object on every rerun while the file stays in the widget, so an unconditional
+assignment overwrote whatever else had set the query image - "More like this" and the
+sample buttons set a new query, triggered a rerun, and the rerun replaced it with the
+stale upload before the search ran. The symptom was easy to miss: a new search did run
+and reported fresh latency, but the query source still read the uploaded filename and
+the scores were byte-identical to the previous turn. Uploads are now applied only when
+their fingerprint (`file_id`, or name plus size as a fallback) changes.
+`tests/test_app_state.py` models the rerun sequence in 6 tests. Fixed, redeployed and
+re-verified live.
+
 ### An honest caveat that was not fixed
 
 The attribute channel is built from tokens parsed out of product names, and Colour
@@ -256,7 +268,7 @@ but it is not the same thing as human judgement.
 
 ## 5. Testing
 
-**79 tests, all passing** (`python -m pytest tests/ -q`, ~90 s).
+**85 tests, all passing** (`python -m pytest tests/ -q`, ~90 s).
 
 | Module | Tests | Covers |
 |---|---|---|
@@ -265,6 +277,7 @@ but it is not the same thing as human judgement.
 | `test_search.py` | 15 | Self-retrieval, ranking order, filters, diversity cap, emphasis effect, determinism, latency |
 | `test_tools.py` | 27 | Schema validation, tool execution, error paths, agent loop with a stub LLM, fallback routing |
 | `test_llm_provider.py` | 15 | Provider selection, key resolution, Gemini function-declaration conversion |
+| `test_app_state.py` | 6 | Query-image state across Streamlit reruns (the live-testing regression) |
 
 Tests worth calling out:
 
@@ -325,103 +338,76 @@ rejects.
 
 ## 7. Deployment
 
-**Status: NOT DEPLOYED to a public URL. This is the one unmet requirement.**
+**Status: DONE. Live, opened and tested.**
 
-Two zero-cost platforms were attempted. Neither was blocked by the application.
+**Live URL: https://tailortalk-saree-visual-search.streamlit.app**
 
-### Route 1: Hugging Face Spaces
-
-**Platform**: free CPU tier, using the supplied write token (account
-`iqbalmeerajohn`, `isPro: False`).
-
-#### Two hard stops, both verified against the live API
-
-**1. The `streamlit` SDK no longer exists.**
-
-```
-create_repo(space_sdk="streamlit")
-→ 400 Bad Request: Invalid option: expected one of "gradio"|"docker"|"static"
-```
-
-Addressed: the app was containerised (`Dockerfile`, Streamlit on port 7860) and the
-README front matter switched to `sdk: docker` / `app_port: 7860`.
-
-**2. Every app-hosting SDK now requires a paid plan.**
-
-```
-create_repo(space_sdk="docker") → 402 Payment Required
-create_repo(space_sdk="gradio") → 402 Payment Required
-create_repo(space_sdk="static") → created successfully
-
-"Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on
- free cpu-basic requires a PRO subscription."
-```
-
-A static Space cannot run torch server-side, so it cannot host this application.
-Subscribing to PRO would introduce a paid dependency, which was explicitly out of
-scope, so deployment stops here rather than silently becoming one.
-
-### Deployment status and what was actually tested
-
-| Item | Status |
+| Property | Value |
 |---|---|
-| Public URL | **none** |
-| Containerised | Yes — `Dockerfile` committed, `sdk: docker`, `app_port: 7860` |
-| Docker image built | **No** — build host had no running Docker daemon and insufficient system-drive space for a multi-GB torch image. **The Dockerfile is unverified by execution.** |
-| Deploy automation | `scripts/05_deploy_space.py` — creates the Space, sets the LLM key as a *secret*, uploads. Fails at `create_repo` with 402 on a free account. |
-| Clean-clone boot | **Verified.** Fresh `git clone` → agent verification passed 4/4 with live Gemini, index loaded from committed artifacts with no rebuild, no `.env` and no raw imagery present. |
-| Index rebuilt at startup | **No** — precomputed and committed, by design |
+| Platform | **Streamlit Community Cloud**, free tier — total cost 0 |
+| Source | `Iqbalmeerajohn/tailortalk-saree-visual-search`, branch `main`, entry `app.py` |
+| Python | 3.13, selected explicitly; the 3.14 default risks missing wheels for the pinned native packages |
+| Secrets | `GOOGLE_API_KEY`, `LLM_PROVIDER=gemini`, `LLM_MODEL`, `TORCH_THREADS` set as Community Cloud secrets, never committed |
+| Index rebuilt at startup | **No** — precomputed and committed; the boot log shows only `loaded 314 weight tensors` |
+| Redeploys | Automatic on push to `main` |
 
-### Latency observed (local, 4 CPU threads)
+The API key was routed into the secrets field through the OS clipboard rather than
+typed, so its value never entered a tool call, a log or a committed file, and the
+clipboard was cleared immediately afterwards.
+
+### Measured latency on the live deployment
 
 | Scenario | Measured |
 |---|---|
-| Cold first query after boot | **~7.1 s** |
-| Warm query, retrieval only | **~2.4 s** |
-| Warm query including Gemini round trip | **~4–5.4 s** |
-| Gemini tool-calling round trip alone | ~1.0–4.3 s (`gemini-3.5-flash-lite`) |
+| Page load, warm container | ~1.8 s |
+| Search, warm | **1435 - 1660 ms** |
+| Search, first query on a fresh container | 4676 ms |
+| End-to-end including the Gemini round trip, warm | ~2.5 - 5 s |
 | Model load at container start | ~35 s, once per container (`@st.cache_resource`) |
+| First-ever build, mostly installing torch | ~6 min |
 
-### Route 2: Streamlit Community Cloud (zero cost)
+### Reviewer tests against the public URL - all passed
 
-The correct free target, and the repository is fully prepared for it. Compatibility
-was checked before attempting: public GitHub repo, `app.py` at the root, pinned
-CPU-only `requirements.txt` (`--extra-index-url` honoured by pip), committed FAISS
-index never rebuilt at startup, `@st.cache_resource` model singleton so weights load
-once per container, relative paths anchored on `config.ROOT`, and — added for this
-route — runtime configuration read from `st.secrets` in addition to environment
-variables, since Community Cloud supplies secrets that way. `.streamlit/secrets.toml`
-is git-ignored and absent from the repository.
+| Test | Result |
+|---|---|
+| A - Upload a saree photo | **PASS** - image renders; rank 1 at 100% was `Handloom Pure Silk Sarees - QS216160`, the uploaded file's own catalogue entry |
+| B - Direct image URL | **PASS** - fetched from the merchant CDN server-side; query image updated |
+| C - "Find sarees similar to this image" | **PASS** - live Gemini tool call; the reply cited colour and fabric sub-scores |
+| D - "Find the same design but blue" | **PASS** - `emphasis="pattern"` plus `colour_filter="blue"`; 108 of 1,059 candidates after filtering; all 8 results blue or teal |
+| E - More like this | **PASS** after the fix below - source becomes `catalogue item QS283092` and scores change to 91/42/39/35/35/33/29/28 |
+| F - Invalid or non-image URL | **PASS** - "That link did not return an image. It may be a webpage rather than a direct image link." No traceback |
+| G - Refresh and cold start | **PASS** - boots clean, sidebar reports `1059 images - 645 designs`, no index rebuild |
+| Results, scores, product info, images | **PASS** - differentiated scores (82/75/40/.../35), per-channel sub-scores, price, stock, SKU, product link, committed thumbnails |
+| SKU diversity cap | **PASS** - observed one SKU capped at 2 of 8 results |
+| Startup and runtime errors | **None** in the deployment logs |
 
-**Progress**: `share.streamlit.io` → GitHub OAuth grant **succeeded** (minimal
-`user:email` scope, no password entered — the browser session was already
-authenticated). The flow then stopped at:
+### Route not taken: Hugging Face Spaces, blocked behind a paid plan
 
-> **Verify your email** — Enter the code sent to iqbalmeerajohn1@gmail.com
+Attempted first and abandoned because it cannot be done at zero cost. Verified against
+the live API rather than assumed:
 
-That is first-time Streamlit **account creation** gated on a one-time emailed code.
-Retrieving an authentication code from the owner's inbox and creating an account on
-their behalf are not actions to automate, so deployment stops here and the step is
-handed back. It is roughly a two-minute task for the account owner; the exact
-remaining steps, including the secrets TOML, are in `README.md` → Deployment.
+```
+create_repo(space_sdk="streamlit") -> 400 Bad Request
+    Invalid option: expected one of "gradio"|"docker"|"static"
+create_repo(space_sdk="docker")    -> 402 Payment Required
+create_repo(space_sdk="gradio")    -> 402 Payment Required
+create_repo(space_sdk="static")    -> created successfully
+```
 
-**Residual risk on that tier**: peak resident memory is ~1.3 GB (ViT-B/16 in fp32).
-If Community Cloud's allowance evicts the app, the committed `Dockerfile` deploys
-unchanged to any Docker host.
-
-### To deploy
-
-Either finish the Streamlit Community Cloud steps above (free), subscribe to HF PRO
-and run `python scripts/05_deploy_space.py`, or build the committed `Dockerfile` on any
-Docker host (Cloud Run, Fly, Railway, a VPS), exposing port 7860 with `GOOGLE_API_KEY`
-and `LLM_PROVIDER` as environment secrets. Full procedure in `DEPLOY.md`.
+The account reports `isPro: False`, and the API states that Gradio and Docker Spaces
+on free cpu-basic require a PRO subscription. A static Space cannot run torch
+server-side. The work done for that route is still committed and useful: the app is
+containerised, so the `Dockerfile` deploys to any Docker host with port 7860 and the
+same two secrets. **The Dockerfile itself has not been built** - the build host had no
+Docker daemon and insufficient system-drive space - so it remains verified only by
+inspection.
 
 ---
 
 ## 8. Local verification performed
 
-Since there is no public URL, the reviewer-style tests were run against the local
-application. All passed.
+Run before deployment against the local application. All passed; the same suite was
+then re-run against the public URL (see section 7).
 
 | Test | Result |
 |---|---|
@@ -475,8 +461,9 @@ Contents verified against the GitHub API after push:
 
 ## 10. Known limitations
 
-- **No public deployment.** HF Spaces requires a paid plan; Streamlit Community Cloud
-  needs a one-time email verification the account owner must perform (§7).
+- **The Dockerfile has never been built.** The live deployment runs on Streamlit
+  Community Cloud rather than the container, so the `Dockerfile` is verified only by
+  inspection.
 - **The Dockerfile has never been built.** It is the one deployment artifact not
   verified by execution.
 - **11 of 1,070 downloaded images are missing from the index.** The build host ran out
@@ -510,7 +497,7 @@ Contents verified against the GitHub API after push:
 
 | Item | Status |
 |---|---|
-| Assignment requirements satisfied | 9 of 10 — deployment blocked (§1, §7) |
+| Assignment requirements satisfied | ✅ 11 of 11 |
 | Search quality tested | ✅ 571 queries, ablation, tuning, robustness, random baselines |
 | Upload tested | ✅ |
 | URL input tested | ✅ |
@@ -518,23 +505,29 @@ Contents verified against the GitHub API after push:
 | **Gemini real call verified** | ✅ **verified live**, 4/4 cases, reproducible |
 | Invalid input tested | ✅ no traceback surfaced |
 | Similarity scores verified | ✅ calibrated and differentiated after fixing bug 3 |
-| Live deployment verified | ❌ **not live** — HF requires payment; Streamlit needs owner email verification |
+| Live deployment verified | ✅ **live and tested** - https://tailortalk-saree-visual-search.streamlit.app |
 | GitHub pushed and verified | ✅ public, `main`, 16 commits, contents API-verified |
 | README complete | ✅ |
 | No secrets committed | ✅ verified absent from working tree and all history |
 | Final report complete | ✅ this document |
+| Zero cost | ✅ free Streamlit tier, Gemini free tier, no billing enabled anywhere |
 
 ---
 
 ## 12. Remaining blockers
 
-1. **Public deployment.** One step remains, and it is the account owner's:
-   sign in at <https://share.streamlit.io> with GitHub, enter the emailed
-   verification code, then deploy
-   `Iqbalmeerajohn/tailortalk-saree-visual-search` / `main` / `app.py` and paste the
-   two-line secrets TOML. Exact steps in `README.md` → Deployment. Alternatives:
-   HF PRO (paid, out of scope) or any Docker host using the committed `Dockerfile`.
-2. **GitHub push** — resolved. Repository is public and verified.
+**None blocking.** Both the repository and the live application are up and verified.
+
+Two housekeeping items:
+
+1. **Rotate the credentials.** The Hugging Face token and Gemini API key were supplied
+   in plaintext chat, so both appear in that transcript. Neither was written to any
+   committed file, log or report - verified absent from the working tree and the full
+   git history - but the transcript exposure is real. The Gemini key is now also held
+   as a Community Cloud secret, so rotating it means updating that secret too.
+2. **Free-tier limits.** Gemini's free tier allows roughly 10 requests per minute, and
+   Community Cloud sleeps idle apps, so a first interaction after a quiet period
+   includes container wake-up.
 
 **Security note**: the Hugging Face token and Gemini API key were supplied in
 plaintext chat, so both appear in that transcript. Neither was written to any
