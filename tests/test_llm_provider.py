@@ -34,7 +34,7 @@ def test_default_provider_is_gemini() -> None:
     """Gemini free tier supports function calling without billing enabled."""
     assert DEFAULT_PROVIDER == "gemini"
     assert configured_provider().name == "gemini"
-    assert configured_model(configured_provider()) == "gemini-2.5-flash"
+    assert configured_model(configured_provider()) == "gemini-3.5-flash-lite"
 
 
 def test_provider_is_selectable_by_env(monkeypatch) -> None:
@@ -61,7 +61,7 @@ def test_model_override_is_honoured(monkeypatch) -> None:
 
 def test_blank_model_override_uses_provider_default(monkeypatch) -> None:
     monkeypatch.setenv("LLM_MODEL", "   ")
-    assert configured_model(configured_provider()) == "gemini-2.5-flash"
+    assert configured_model(configured_provider()) == "gemini-3.5-flash-lite"
 
 
 def test_gemini_accepts_either_key_variable(monkeypatch) -> None:
@@ -93,7 +93,7 @@ def test_build_chat_model_raises_clearly_without_a_key() -> None:
 
 def test_provider_label_is_informative(monkeypatch) -> None:
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    assert provider_label() == "gemini:gemini-2.5-flash"
+    assert provider_label() == "gemini:gemini-3.5-flash-lite"
 
 
 def test_tool_schemas_convert_to_gemini_function_declarations() -> None:

@@ -16,6 +16,37 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def _load_dotenv(path: Path = ROOT / ".env") -> None:
+    """Load `KEY=VALUE` lines from a git-ignored `.env`, for local development.
+
+    Written by hand rather than pulling in `python-dotenv`, because the whole need
+    is twenty lines and every added dependency is another thing that can re-resolve
+    the environment (see constraints.txt for how that bit this project once).
+
+    Real environment variables take precedence, so a platform secret -- a Hugging
+    Face Space secret, for instance -- always wins over a stale local file. Values
+    are never logged: a malformed line is skipped silently rather than echoed, since
+    the content is by definition secret.
+    """
+    if not path.exists():
+        return
+    try:
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+    except OSError:
+        pass
+
+
+_load_dotenv()
+
 DATA_DIR = ROOT / "data"
 CSV_PATH = DATA_DIR / "byrappa_tejas_31july.csv"
 RAW_IMAGE_DIR = DATA_DIR / "raw_images"          # git-ignored, regenerable

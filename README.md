@@ -26,7 +26,7 @@ Built for the TailorTalk internship assignment.
 | **Corpus** | 1,059 catalogue images · 645 designs |
 | **Embedding model** | `Marqo/marqo-fashionSigLIP` (fashion-domain SigLIP, ViT-B/16) |
 | **Vector store** | FAISS `IndexFlatIP` — exact cosine |
-| **Agent** | LangChain tool calling; provider set by env var (default **Gemini 2.5 Flash**, free tier), deterministic fallback |
+| **Agent** | LangChain tool calling; provider set by env var (default **Gemini 3.5 Flash Lite**, free tier), deterministic fallback |
 | **Frontend** | Streamlit |
 
 ---
@@ -357,11 +357,11 @@ provider registry; the deployment picks one by environment variable:
 
 ```bash
 LLM_PROVIDER=gemini            # gemini (default) | anthropic | openai
-LLM_MODEL=gemini-2.5-flash     # blank uses the provider default
+LLM_MODEL=gemini-3.5-flash-lite  # blank uses the provider default
 GOOGLE_API_KEY=...             # or GEMINI_API_KEY
 ```
 
-Default is **Google Gemini 2.5 Flash**, chosen because its free tier supports
+Default is **Google Gemini 3.5 Flash Lite**, chosen because its free tier supports
 function calling without requiring billing to be enabled — the app is fully
 demonstrable at zero cost. `openai` also covers any OpenAI-compatible endpoint via
 `OPENAI_BASE_URL` (Groq, Together, OpenRouter, a local vLLM), which is the escape

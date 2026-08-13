@@ -64,7 +64,7 @@ Space **Settings → Variables and secrets → New secret**:
 |---|---|---|
 | `GOOGLE_API_KEY` | a Gemini API key from <https://aistudio.google.com/apikey> | No — without it the app uses deterministic routing |
 | `LLM_PROVIDER` | `gemini` (default), `anthropic`, or `openai` | No |
-| `LLM_MODEL` | e.g. `gemini-2.5-flash-lite` to override the default | No |
+| `LLM_MODEL` | e.g. `gemini-3.5-flash` to override the default (`gemini-3.5-flash-lite`) | No |
 
 Use a **secret**, not a variable, for the key — variables are visible in the build
 logs.
@@ -78,8 +78,9 @@ endpoint instead, uncomment the corresponding line in `requirements.txt`, set
 Work through the **60-second review path** in `README.md`. In particular:
 
 1. The sidebar should report `1059 images · 645 designs` and the build timestamp.
-2. The sidebar LLM badge should read `🟢 LLM agent active — gemini:gemini-2.5-flash`
-   if the secret took effect, or the amber deterministic-routing note if not.
+2. The sidebar LLM badge should read `🟢 LLM agent active — gemini:gemini-3.5-flash-lite`
+   (or your `LLM_MODEL`) if the secret took effect, or the amber
+   deterministic-routing note if not.
 3. Run a sample query. Expect 8 cards with **differentiated** similarity scores
    (roughly 35–80%), not all reading 100%.
 4. Open the **🔧 Tool call and raw output** expander and confirm the tool arguments
