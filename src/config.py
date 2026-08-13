@@ -1,0 +1,123 @@
+"""Central configuration: paths, model identifiers and retrieval hyper-parameters.
+
+Every tunable lives here so that `scripts/02_build_index.py` and the deployed app
+cannot drift apart. `index/build_info.json` records the values actually used for
+the committed artifacts.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+# --------------------------------------------------------------------------- #
+# Paths
+# --------------------------------------------------------------------------- #
+
+ROOT = Path(__file__).resolve().parent.parent
+
+DATA_DIR = ROOT / "data"
+CSV_PATH = DATA_DIR / "byrappa_tejas_31july.csv"
+RAW_IMAGE_DIR = DATA_DIR / "raw_images"          # git-ignored, regenerable
+DEAD_URL_PATH = DATA_DIR / "dead_urls.csv"
+
+INDEX_DIR = ROOT / "index"
+GLOBAL_INDEX_PATH = INDEX_DIR / "global.faiss"
+TILE_EMB_PATH = INDEX_DIR / "tiles.npy"
+COLOUR_FEAT_PATH = INDEX_DIR / "colour.npy"
+METADATA_PATH = INDEX_DIR / "metadata.parquet"
+BUILD_INFO_PATH = INDEX_DIR / "build_info.json"
+THUMB_DIR = INDEX_DIR / "thumbs"
+
+EVAL_DIR = ROOT / "eval"
+GRID_DIR = EVAL_DIR / "grids"
+
+# --------------------------------------------------------------------------- #
+# Models
+# --------------------------------------------------------------------------- #
+
+# Fashion-domain fine-tuned SigLIP. Chosen over generic CLIP because on a corpus
+# where every item is a saree, generic CLIP's leading dimensions encode
+# "is a garment", which is constant across the corpus and carries no ranking
+# signal. See README "Model choice".
+SIGLIP_HF_REPO = "Marqo/marqo-fashionSigLIP"
+SIGLIP_MODEL = f"hf-hub:{SIGLIP_HF_REPO}"
+SIGLIP_EMBED_DIM = 768
+
+# Optional complementary texture channel. Disabled by default: it roughly doubles
+# query latency on free-tier CPU and the ablation in eval/results.md is the
+# arbiter of whether it earns that cost.
+DINOV2_MODEL = "facebook/dinov2-base"
+USE_DINOV2 = os.getenv("USE_DINOV2", "0") == "1"
+
+TORCH_THREADS = int(os.getenv("TORCH_THREADS", "4"))
+
+# --------------------------------------------------------------------------- #
+# Preprocessing
+# --------------------------------------------------------------------------- #
+
+WATERMARK_FRAC = (0.16, 0.13)   # (width, height) fraction cropped from top-left
+MAX_QUERY_SIDE = 1024           # downscale user uploads before any work
+THUMB_SIZE = 256
+
+# Tile layout over the garment crop, as (x0, y0, x1, y1) fractions.
+# Motivated by the dataset: median image is 935x1399, so a single 224px resize is
+# a ~6x downsample that destroys the zari border and weave detail which is
+# precisely what distinguishes these sarees.
+TILES: tuple[tuple[float, float, float, float], ...] = (
+    (0.00, 0.00, 1.00, 0.34),   # upper drape / shoulder pleats
+    (0.00, 0.28, 1.00, 0.62),   # mid body
+    (0.00, 0.56, 1.00, 0.90),   # lower body
+    (0.00, 0.74, 1.00, 1.00),   # pallu / hem region
+    (0.52, 0.30, 1.00, 0.95),   # right-hand fall: usually the pallu & border
+)
+N_TILES = len(TILES)
+
+# --------------------------------------------------------------------------- #
+# Colour descriptor
+# --------------------------------------------------------------------------- #
+
+HSV_BINS = (8, 4, 4)            # 128-d histogram over the garment mask only
+PALETTE_K = 5
+COLOUR_FEAT_DIM = HSV_BINS[0] * HSV_BINS[1] * HSV_BINS[2] + PALETTE_K * 4
+
+# --------------------------------------------------------------------------- #
+# Retrieval
+# --------------------------------------------------------------------------- #
+
+STAGE1_CANDIDATES = 120         # FAISS recall depth before expensive reranking
+DEFAULT_TOP_K = 8
+MAX_TOP_K = 24
+MAX_PER_SKU = 2                 # colourway families would otherwise flood a page
+
+# Fusion weight presets. `balanced` is tuned by scripts/03_evaluate.py; the others
+# are deliberate re-weightings exposed through the agent tool's `emphasis` enum.
+WEIGHT_PRESETS: dict[str, dict[str, float]] = {
+    "balanced": {"semantic": 0.40, "tile": 0.24, "colour": 0.28, "attribute": 0.08},
+    "colour":   {"semantic": 0.24, "tile": 0.14, "colour": 0.56, "attribute": 0.06},
+    "pattern":  {"semantic": 0.40, "tile": 0.44, "colour": 0.08, "attribute": 0.08},
+    "fabric":   {"semantic": 0.44, "tile": 0.28, "colour": 0.10, "attribute": 0.18},
+}
+EMPHASIS_OPTIONS = tuple(WEIGHT_PRESETS)
+
+# --------------------------------------------------------------------------- #
+# Networking
+# --------------------------------------------------------------------------- #
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+)
+DOWNLOAD_WORKERS = 12
+REQUEST_TIMEOUT = 25
+MAX_QUERY_IMAGE_BYTES = 10 * 1024 * 1024
+
+# --------------------------------------------------------------------------- #
+# Agent
+# --------------------------------------------------------------------------- #
+
+# Which LLM drives the agent. Provider and model are environment-configurable so a
+# deployment can be repointed without a code change; see src/agent/llm.py.
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")
+LLM_MODEL = os.getenv("LLM_MODEL", "")
+AGENT_MAX_ITERATIONS = 4
