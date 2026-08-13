@@ -16,7 +16,7 @@ An AI agent that finds visually similar sarees from a photo or an image link. Th
 agent decides when a similarity search is being asked for, calls a typed search
 tool, and returns ranked matches with per-channel similarity scores.
 
-Built for the TailorTalk internship assignment.
+Visual similarity search over a real saree catalogue, built as a portfolio project.
 
 [![CI](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/ci.yml)
 [![Live health check](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/live-health-check.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/live-health-check.yml)
@@ -24,7 +24,7 @@ Built for the TailorTalk internship assignment.
 
 | | |
 |---|---|
-| **Live app** | **https://tailortalk-saree-visual-search.streamlit.app** |
+| **Live app** | **https://saree-visual-similarity-search.streamlit.app** |
 | **Repository** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search |
 | **Corpus** | 1,059 catalogue images · 645 designs |
 | **Embedding model** | `Marqo/marqo-fashionSigLIP` (fashion-domain SigLIP, ViT-B/16) |
@@ -689,7 +689,7 @@ GitHub Actions              CI/CD and external verification
 Streamlit Community Cloud   live application hosting (redeploys from `main`)
       |
       v
-Public application          https://tailortalk-saree-visual-search.streamlit.app
+Public application          https://saree-visual-similarity-search.streamlit.app
 ```
 
 **GitHub Actions is not the web host.** It runs tests and observes the deployment from
@@ -745,7 +745,7 @@ days. If the 6-hourly health check goes quiet, re-enable it from the Actions tab
 
 ## Deployment
 
-**Live: https://tailortalk-saree-visual-search.streamlit.app**
+**Live: https://saree-visual-similarity-search.streamlit.app**
 
 Platform: **Streamlit Community Cloud**, free tier, zero cost. Python 3.13, deployed
 from `main` / `app.py` of the public GitHub repository. `GOOGLE_API_KEY` and

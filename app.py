@@ -32,7 +32,9 @@ logging.basicConfig(level=logging.INFO)
 for noisy in ("open_clip", "httpx", "httpcore", "urllib3", "huggingface_hub", "PIL"):
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
-st.set_page_config(page_title="Saree Visual Search", page_icon="🥻", layout="wide")
+st.set_page_config(
+    page_title="Saree Visual Similarity Search", page_icon="🥻", layout="wide"
+)
 
 SAMPLES = [
     ("Heavy zari silk", 0),

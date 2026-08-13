@@ -35,7 +35,7 @@ permissions:
   contents: read
 
 env:
-  APP_URL: ${{ github.event.inputs.url || 'https://tailortalk-saree-visual-search.streamlit.app' }}
+  APP_URL: ${{ github.event.inputs.url || 'https://saree-visual-similarity-search.streamlit.app' }}
 
 jobs:
   # ---------------------------------------------------------------------------

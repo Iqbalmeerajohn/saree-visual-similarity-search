@@ -17,7 +17,7 @@
 | 5 | Well-designed callable tool schema | **DONE** | Two typed tools; closed `emphasis` enum; per-channel sub-scores returned. `src/agent/tools.py` |
 | 6 | Improve search quality beyond a naive embedding lookup | **DONE** | Eight interventions, ablated and measured. See §4 |
 | 7 | Chat frontend | **DONE** | Streamlit; all UI paths tested locally |
-| 8 | **Deploy to a public URL** | **DONE** | **https://tailortalk-saree-visual-search.streamlit.app** — Streamlit Community Cloud, free tier, opened and tested end to end. See §7 |
+| 8 | **Deploy to a public URL** | **DONE** | **https://saree-visual-similarity-search.streamlit.app** — Streamlit Community Cloud, free tier, opened and tested end to end. See §7 |
 | 9 | Documentation of decisions and trade-offs | **DONE** | `README.md`, this report |
 | 10 | Tests | **DONE** | 85 tests, all passing |
 | 11 | Push to GitHub | **DONE** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search — public, `main`, 16 commits, 1,133 files, verified clean |
@@ -340,7 +340,7 @@ rejects.
 
 **Status: DONE. Live, opened and tested.**
 
-**Live URL: https://tailortalk-saree-visual-search.streamlit.app**
+**Live URL: https://saree-visual-similarity-search.streamlit.app**
 
 | Property | Value |
 |---|---|
@@ -510,9 +510,9 @@ a ~1.5 KB bootstrap shell whose only recognisable strings are generic Streamlit 
 grepping the response for "Saree" would fail against a perfectly healthy deployment.
 The browser stage asserts the sidebar corpus line (`N images - N designs`), rendered
 only after `load_index()` succeeds, matched on shape rather than exact counts so
-re-indexing cannot turn the monitor red. Note also that "TailorTalk" appears in the
-repository documentation but never in the application UI, so it is deliberately not
-asserted; a marker the app never renders would be a permanently red check.
+re-indexing cannot turn the monitor red. Only text the application actually renders is
+asserted; a marker that exists solely in documentation would be a permanently red
+check for a healthy deployment.
 
 ### Test count correction
 
@@ -567,7 +567,7 @@ of 85 was correct; the breakdown was not, and is now fixed.
 | **Gemini real call verified** | ✅ **verified live**, 4/4 cases, reproducible |
 | Invalid input tested | ✅ no traceback surfaced |
 | Similarity scores verified | ✅ calibrated and differentiated after fixing bug 3 |
-| Live deployment verified | ✅ **live and tested** - https://tailortalk-saree-visual-search.streamlit.app |
+| Live deployment verified | ✅ **live and tested** - https://saree-visual-similarity-search.streamlit.app |
 | GitHub pushed and verified | ✅ public, `main`, 16 commits, contents API-verified |
 | README complete | ✅ |
 | No secrets committed | ✅ verified absent from working tree and all history |

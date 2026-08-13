@@ -22,9 +22,9 @@ presence proves the committed FAISS index and metadata were found and parsed -- 
 merely that a web server answered. It is matched as a **regex on shape, not on exact
 counts**, so re-indexing the catalogue cannot break this test.
 
-A note on markers: the string "TailorTalk" appears in the repository documentation but
-NOT in the application UI, so it is deliberately not asserted here. Asserting text the
-app never renders would produce a permanently red check.
+A note on markers: assert only text the application actually renders. Product or
+repository names that appear solely in documentation must never be asserted here --
+doing so produces a permanently red check for a perfectly healthy deployment.
 
 Content is searched across all frames, because Community Cloud serves the app inside
 an iframe on the public URL.
@@ -42,7 +42,7 @@ import sys
 import time
 from pathlib import Path
 
-DEFAULT_URL = "https://tailortalk-saree-visual-search.streamlit.app"
+DEFAULT_URL = "https://saree-visual-similarity-search.streamlit.app"
 
 # (label, compiled pattern, required)
 MARKERS: list[tuple[str, re.Pattern[str], bool]] = [

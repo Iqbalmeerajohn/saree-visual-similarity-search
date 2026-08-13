@@ -37,7 +37,7 @@ import argparse
 import sys
 import time
 
-DEFAULT_URL = "https://tailortalk-saree-visual-search.streamlit.app"
+DEFAULT_URL = "https://saree-visual-similarity-search.streamlit.app"
 
 # A browser-like agent; some CDNs treat default library agents differently.
 USER_AGENT = (
