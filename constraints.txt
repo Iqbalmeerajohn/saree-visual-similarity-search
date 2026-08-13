@@ -1,0 +1,17 @@
+# Pin the heavyweight native packages so that installing any narrow-purpose
+# dependency cannot silently re-resolve them. Adding a tokenizer package earlier in
+# this project pulled torch two minor versions forward and produced an ABI mismatch
+# with safetensors that segfaulted checkpoint loading. Use with:
+#
+#     pip install <package> --constraint constraints.txt
+#
+torch==2.13.0
+torchvision==0.28.0
+numpy==2.3.5
+safetensors==0.8.0
+transformers==5.15.0
+faiss-cpu==1.15.0
+pandas==2.3.3
+pillow==12.1.0
+streamlit==1.55.0
+pydantic==2.12.5

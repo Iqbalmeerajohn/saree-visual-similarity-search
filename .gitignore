@@ -1,0 +1,25 @@
+# Raw catalogue images: ~130 MB, fully regenerable by scripts/01_download_images.py.
+# The committed 256px thumbnails in index/thumbs/ are what the app actually serves.
+data/raw_images/
+
+# Build checkpoints written during index construction
+index/.cache_*.npy
+
+# Secrets
+.env
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,33 @@
+# CPU-only torch. The default PyPI wheel pulls ~2.5 GB of CUDA libraries, which
+# on a free-tier CPU Space wastes the build cache and can time the build out.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.13.0
+torchvision==0.28.0
+
+open_clip_torch==3.3.0
+transformers==5.15.0          # required only for the SigLIP text tokenizer
+safetensors==0.8.0
+huggingface_hub==1.27.0
+
+faiss-cpu==1.15.0
+numpy==2.3.5
+pandas==2.3.3
+pyarrow==23.0.1
+pillow==12.1.0
+requests==2.32.5
+
+streamlit==1.55.0
+
+# Agent. The provider is chosen at runtime by LLM_PROVIDER (see src/agent/llm.py);
+# the default is Gemini, whose free tier supports function calling without billing.
+langchain-core==1.5.4
+langchain-google-genai==4.3.3
+pydantic==2.12.5
+
+# Optional alternative providers. Uncomment one to make it selectable via
+# LLM_PROVIDER=anthropic / LLM_PROVIDER=openai. Not installed by default, to keep
+# the deployed image small; the provider layer degrades gracefully if the package
+# for a selected provider is absent.
+# langchain-anthropic==1.5.5
+# langchain-openai==1.1.6

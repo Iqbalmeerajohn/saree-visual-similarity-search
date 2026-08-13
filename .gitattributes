@@ -1,0 +1,10 @@
+# Normalise text line endings in the repository. The index is built on Windows but
+# deployed on Linux, so committing CRLF would churn diffs and can break shebangs.
+* text=auto eol=lf
+
+# Binary index artifacts must never be line-ending converted.
+*.faiss binary
+*.npy   binary
+*.parquet binary
+*.webp  binary
+*.png   binary
