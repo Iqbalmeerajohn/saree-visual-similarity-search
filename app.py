@@ -63,6 +63,7 @@ def init_state() -> None:
     st.session_state.setdefault("last_result", None)
     st.session_state.setdefault("last_tool_calls", [])
     st.session_state.setdefault("pending", None)
+    st.session_state.setdefault("upload_fingerprint", None)
 
 
 # --------------------------------------------------------------------------- #
@@ -240,13 +241,24 @@ def main() -> None:
                 "Saree photo", type=["png", "jpg", "jpeg", "webp"],
                 label_visibility="collapsed",
             )
+            # Apply an upload only when it is NEW. `st.file_uploader` keeps returning
+            # the same file on every rerun, so an unconditional assignment here
+            # silently clobbered the query image set by "More like this" or by a
+            # sample button -- those triggered a fresh search that then ran against
+            # the stale upload instead of the item the user picked.
             if uploaded is not None:
-                try:
-                    image = decode_image(uploaded.getvalue())
-                    st.session_state.query_image = image
-                    st.session_state.query_origin = uploaded.name
-                except Exception as exc:  # noqa: BLE001
-                    st.error(f"Could not read that file: {exc}")
+                fingerprint = getattr(uploaded, "file_id", None) or (
+                    uploaded.name, getattr(uploaded, "size", None)
+                )
+                if st.session_state.get("upload_fingerprint") != fingerprint:
+                    try:
+                        st.session_state.query_image = decode_image(uploaded.getvalue())
+                        st.session_state.query_origin = uploaded.name
+                        st.session_state.upload_fingerprint = fingerprint
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"Could not read that file: {exc}")
+            else:
+                st.session_state.upload_fingerprint = None
 
         with tab_url:
             url = st.text_input("Direct image URL", placeholder="https://.../saree.jpg")
@@ -284,6 +296,9 @@ def main() -> None:
             if st.button("Clear query image"):
                 st.session_state.query_image = None
                 st.session_state.query_origin = ""
+                # Forget the fingerprint too, so re-uploading the same file is
+                # recognised as new rather than silently ignored.
+                st.session_state.upload_fingerprint = None
                 st.rerun()
         else:
             st.info("No query image loaded yet.")
