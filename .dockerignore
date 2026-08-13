@@ -1,0 +1,15 @@
+# Secrets must never enter the image; the Space supplies them as secrets at runtime.
+.env
+
+# 130 MB of source imagery, regenerable and not needed at runtime. The committed
+# 256px thumbnails in index/thumbs/ are what the app serves.
+data/raw_images/
+
+.git
+.gitattributes
+.pytest_cache
+__pycache__
+**/__pycache__
+*.pyc
+.claude
+PLAN.md

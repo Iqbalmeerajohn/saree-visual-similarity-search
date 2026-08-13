@@ -3,9 +3,8 @@ title: Saree Visual Similarity Search
 emoji: 🥻
 colorFrom: pink
 colorTo: indigo
-sdk: streamlit
-sdk_version: 1.55.0
-app_file: app.py
+sdk: docker
+app_port: 7860
 pinned: false
 license: mit
 short_description: AI agent that finds visually similar sarees from an image
