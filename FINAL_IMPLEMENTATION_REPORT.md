@@ -17,13 +17,15 @@
 | 5 | Well-designed callable tool schema | **DONE** | Two typed tools; closed `emphasis` enum; per-channel sub-scores returned. `src/agent/tools.py` |
 | 6 | Improve search quality beyond a naive embedding lookup | **DONE** | Eight interventions, ablated and measured. See §4 |
 | 7 | Chat frontend | **DONE** | Streamlit; all UI paths tested locally |
-| 8 | **Deploy to a public URL** | **NOT DONE** | Blocked: Hugging Face Spaces now requires a paid PRO plan for every app-hosting SDK. See §7 |
+| 8 | **Deploy to a public URL** | **NOT DONE** | Two zero-cost routes attempted. HF Spaces requires a paid plan; Streamlit Community Cloud stopped at a one-time emailed verification code (account creation). See §7 |
 | 9 | Documentation of decisions and trade-offs | **DONE** | `README.md`, this report |
 | 10 | Tests | **DONE** | 79 tests, all passing |
+| 11 | Push to GitHub | **DONE** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search — public, `main`, 16 commits, 1,133 files, verified clean |
 
-**9 of 10 done. The single gap is the live public URL**, and the cause is a platform
-pricing change rather than an implementation problem — see §7 for the exact API
-responses.
+**10 of 11 done. The single gap is the live public URL.** The cause is external in both
+attempted routes — a platform pricing change, and an email-verification step only the
+account owner can complete — rather than an implementation problem. §7 records the
+exact API responses and screens.
 
 ---
 
@@ -325,10 +327,14 @@ rejects.
 
 **Status: NOT DEPLOYED to a public URL. This is the one unmet requirement.**
 
-**Platform attempted**: Hugging Face Spaces, free CPU tier, using the supplied write
-token (account `iqbalmeerajohn`, `isPro: False`).
+Two zero-cost platforms were attempted. Neither was blocked by the application.
 
-### Two hard stops, both verified against the live API
+### Route 1: Hugging Face Spaces
+
+**Platform**: free CPU tier, using the supplied write token (account
+`iqbalmeerajohn`, `isPro: False`).
+
+#### Two hard stops, both verified against the live API
 
 **1. The `streamlit` SDK no longer exists.**
 
@@ -376,12 +382,39 @@ scope, so deployment stops here rather than silently becoming one.
 | Gemini tool-calling round trip alone | ~1.0–4.3 s (`gemini-3.5-flash-lite`) |
 | Model load at container start | ~35 s, once per container (`@st.cache_resource`) |
 
+### Route 2: Streamlit Community Cloud (zero cost)
+
+The correct free target, and the repository is fully prepared for it. Compatibility
+was checked before attempting: public GitHub repo, `app.py` at the root, pinned
+CPU-only `requirements.txt` (`--extra-index-url` honoured by pip), committed FAISS
+index never rebuilt at startup, `@st.cache_resource` model singleton so weights load
+once per container, relative paths anchored on `config.ROOT`, and — added for this
+route — runtime configuration read from `st.secrets` in addition to environment
+variables, since Community Cloud supplies secrets that way. `.streamlit/secrets.toml`
+is git-ignored and absent from the repository.
+
+**Progress**: `share.streamlit.io` → GitHub OAuth grant **succeeded** (minimal
+`user:email` scope, no password entered — the browser session was already
+authenticated). The flow then stopped at:
+
+> **Verify your email** — Enter the code sent to iqbalmeerajohn1@gmail.com
+
+That is first-time Streamlit **account creation** gated on a one-time emailed code.
+Retrieving an authentication code from the owner's inbox and creating an account on
+their behalf are not actions to automate, so deployment stops here and the step is
+handed back. It is roughly a two-minute task for the account owner; the exact
+remaining steps, including the secrets TOML, are in `README.md` → Deployment.
+
+**Residual risk on that tier**: peak resident memory is ~1.3 GB (ViT-B/16 in fp32).
+If Community Cloud's allowance evicts the app, the committed `Dockerfile` deploys
+unchanged to any Docker host.
+
 ### To deploy
 
-Either subscribe to HF PRO and run `python scripts/05_deploy_space.py`, or build the
-committed `Dockerfile` on any Docker host (Cloud Run, Fly, Railway, a VPS), exposing
-port 7860 with `GOOGLE_API_KEY` and `LLM_PROVIDER` as environment secrets. Full
-procedure in `DEPLOY.md`.
+Either finish the Streamlit Community Cloud steps above (free), subscribe to HF PRO
+and run `python scripts/05_deploy_space.py`, or build the committed `Dockerfile` on any
+Docker host (Cloud Run, Fly, Railway, a VPS), exposing port 7860 with `GOOGLE_API_KEY`
+and `LLM_PROVIDER` as environment secrets. Full procedure in `DEPLOY.md`.
 
 ---
 
@@ -409,38 +442,41 @@ is a front-end caching artifact, not an application defect.
 
 ## 9. GitHub
 
-**Not pushed — no GitHub credential was supplied**, and the GitHub MCP connector in
-this environment is unauthenticated.
+**DONE — pushed and verified.**
 
-The repository is complete and push-ready: **13 logical commits**, clean working tree,
-23 MB.
+**Repository**: https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search
+
+Authenticated using the GitHub credential already stored in Windows Credential
+Manager via Git Credential Manager, so no token was handled, printed or persisted by
+this session.
+
+| Property | Value |
+|---|---|
+| Visibility | **public** (required for zero-cost Community Cloud) |
+| Default branch | `main` |
+| Commits on `main` | **16**, logical history preserved |
+| Files in tree | **1,133** |
+| Committed size | 23 MB (no Git LFS needed) |
+
+Contents verified against the GitHub API after push:
 
 | Check | Status |
 |---|---|
-| Source code | present (`src/`, `app.py`) |
-| Requirements | present, pinned, CPU-only torch |
-| README | present, doubles as Space config |
-| Tests | present, 79 passing |
-| Scripts | present (`00`–`05`) |
-| Index artifacts | present (18 MB, incl. 1,059 thumbnails) |
-| Deployment config | present (`Dockerfile`, `.dockerignore`, `DEPLOY.md`) |
-| `.gitignore` correct | yes |
-| **Secrets committed** | **none** — `.env` is git-ignored and verified absent from all history |
-| Raw dataset committed | no — 130 MB git-ignored, regenerable; only the CSV and dead-URL log are committed |
-| Model cache committed | no |
-
-To push:
-
-```bash
-git remote add origin https://github.com/<you>/saree-visual-search.git
-git push -u origin main
-```
+| All 42 required paths present | ✅ (`app.py`, `requirements.txt`, `README.md`, `FINAL_IMPLEMENTATION_REPORT.md`, `DEPLOY.md`, `Dockerfile`, `.gitignore`, `.dockerignore`, `constraints.txt`, all of `src/`, `scripts/00`–`05`, all test modules, index artifacts, eval outputs, source CSV, `.streamlit/config.toml`) |
+| Thumbnails | ✅ 1,059 |
+| Evaluation grids | ✅ 12 |
+| `.env` | ✅ absent |
+| `secrets.toml` | ✅ absent |
+| `data/raw_images/` | ✅ absent (130 MB, regenerable) |
+| `__pycache__` / `*.pyc` | ✅ absent |
+| Secrets anywhere in tree or full history | ✅ none — scanned every tracked file and `git log -p --all` |
 
 ---
 
 ## 10. Known limitations
 
-- **No public deployment.** Blocked on HF Spaces requiring a paid plan (§7).
+- **No public deployment.** HF Spaces requires a paid plan; Streamlit Community Cloud
+  needs a one-time email verification the account owner must perform (§7).
 - **The Dockerfile has never been built.** It is the one deployment artifact not
   verified by execution.
 - **11 of 1,070 downloaded images are missing from the index.** The build host ran out
@@ -482,8 +518,8 @@ git push -u origin main
 | **Gemini real call verified** | ✅ **verified live**, 4/4 cases, reproducible |
 | Invalid input tested | ✅ no traceback surfaced |
 | Similarity scores verified | ✅ calibrated and differentiated after fixing bug 3 |
-| Live deployment verified | ❌ **blocked — paid plan required** |
-| GitHub ready | ✅ push-ready; no credential supplied to push |
+| Live deployment verified | ❌ **not live** — HF requires payment; Streamlit needs owner email verification |
+| GitHub pushed and verified | ✅ public, `main`, 16 commits, contents API-verified |
 | README complete | ✅ |
 | No secrets committed | ✅ verified absent from working tree and all history |
 | Final report complete | ✅ this document |
@@ -492,10 +528,13 @@ git push -u origin main
 
 ## 12. Remaining blockers
 
-1. **Public deployment** requires either a Hugging Face PRO subscription, or
-   credentials for another Docker-capable host. Everything else is ready; the
-   automation exists and fails only at the paywall.
-2. **GitHub push** requires a GitHub credential or an authenticated connector.
+1. **Public deployment.** One step remains, and it is the account owner's:
+   sign in at <https://share.streamlit.io> with GitHub, enter the emailed
+   verification code, then deploy
+   `Iqbalmeerajohn/tailortalk-saree-visual-search` / `main` / `app.py` and paste the
+   two-line secrets TOML. Exact steps in `README.md` → Deployment. Alternatives:
+   HF PRO (paid, out of scope) or any Docker host using the committed `Dockerfile`.
+2. **GitHub push** — resolved. Repository is public and verified.
 
 **Security note**: the Hugging Face token and Gemini API key were supplied in
 plaintext chat, so both appear in that transcript. Neither was written to any

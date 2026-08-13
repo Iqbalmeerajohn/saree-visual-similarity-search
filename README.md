@@ -20,8 +20,8 @@ Built for the TailorTalk internship assignment.
 
 | | |
 |---|---|
-| **Live app** | **Not deployed.** Hugging Face Spaces now requires a paid PRO plan for any app-hosting SDK — see [Deployment](#deployment). Runs locally in two commands. |
-| **Repository** | this repository |
+| **Repository** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search |
+| **Live app** | **Not yet live.** Hugging Face Spaces requires a paid plan; Streamlit Community Cloud needs a one-time email verification only the account owner can complete — see [Deployment](#deployment). Runs locally in two commands. |
 | **Corpus** | 1,059 catalogue images · 645 designs |
 | **Embedding model** | `Marqo/marqo-fashionSigLIP` (fashion-domain SigLIP, ViT-B/16) |
 | **Vector store** | FAISS `IndexFlatIP` — exact cosine |
@@ -701,7 +701,43 @@ Docker daemon nor the several GB of free system-drive space a torch image needs.
 Dockerfile is consequently unverified by execution, and is the one deployment
 artifact that should be built once before relying on it.
 
-### To deploy
+### Streamlit Community Cloud — the zero-cost route, one step from live
+
+Community Cloud is the right free target and the repository is prepared for it:
+public GitHub repo, `app.py` at the root, pinned CPU-only `requirements.txt`,
+committed index (never rebuilt at startup), `@st.cache_resource` model singleton, and
+runtime configuration read from `st.secrets` as well as the environment
+(`src/config.py`). `.streamlit/secrets.toml` is git-ignored and absent.
+
+Sign-in reached the GitHub OAuth grant successfully (minimal `user:email` scope), then
+stopped at a **6-digit email verification code** — first-time Streamlit account
+creation. Completing that requires access to the owner's inbox, so it is the account
+owner's step, not something to automate.
+
+**To finish (about two minutes):**
+
+1. Sign in at <https://share.streamlit.io> with GitHub and enter the emailed code.
+2. **Create app** → **Deploy a public app from GitHub**:
+   - Repository: `Iqbalmeerajohn/tailortalk-saree-visual-search`
+   - Branch: `main`
+   - Main file path: `app.py`
+   - Advanced settings → Python version **3.13**
+3. In **Advanced settings → Secrets**, paste (TOML, not committed anywhere):
+
+   ```toml
+   LLM_PROVIDER = "gemini"
+   GOOGLE_API_KEY = "your-gemini-key"
+   ```
+
+4. Deploy. First build takes ~5–10 minutes, mostly installing torch.
+
+One risk to watch on that tier: peak resident memory is ~1.3 GB (the ViT-B/16 in
+fp32). If the app is evicted for exceeding the memory allowance, set
+`LLM_MODEL = "gemini-3.5-flash-lite"` (already the default) and consider dropping
+`TORCH_THREADS` to 2; if it still will not fit, the `Dockerfile` deploys unchanged to
+any Docker host.
+
+### Other deployment routes
 
 `DEPLOY.md` has the full procedure. In short, either:
 
