@@ -45,7 +45,40 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
         pass
 
 
+def _load_streamlit_secrets() -> None:
+    """Promote Streamlit secrets into the environment.
+
+    Streamlit Community Cloud supplies runtime configuration through `st.secrets`
+    (backed by a secrets.toml the platform injects, which is deliberately NOT in
+    this repository). The rest of this codebase reads plain environment variables so
+    that the CLI scripts work without Streamlit imported, so top-level secrets are
+    copied across here.
+
+    Guarded on every axis: Streamlit may not be installed (the build scripts run
+    without it), and touching `st.secrets` raises when no secrets file exists at all.
+    Existing environment variables win, and nothing is ever logged.
+    """
+    try:
+        import streamlit as st
+    except Exception:  # noqa: BLE001 - not a Streamlit context
+        return
+    try:
+        secrets = st.secrets
+        for key in ("GOOGLE_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY",
+                    "OPENAI_API_KEY", "OPENAI_BASE_URL", "LLM_PROVIDER",
+                    "LLM_MODEL", "HF_TOKEN", "TORCH_THREADS"):
+            if key in os.environ:
+                continue
+            if key in secrets:
+                value = secrets[key]
+                if isinstance(value, (str, int, float)) and str(value).strip():
+                    os.environ[key] = str(value).strip()
+    except Exception:  # noqa: BLE001 - no secrets configured; fall back to env
+        return
+
+
 _load_dotenv()
+_load_streamlit_secrets()
 
 DATA_DIR = ROOT / "data"
 CSV_PATH = DATA_DIR / "byrappa_tejas_31july.csv"

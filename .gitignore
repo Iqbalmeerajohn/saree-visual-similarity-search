@@ -23,3 +23,6 @@ Thumbs.db
 .DS_Store
 .vscode/
 .idea/
+
+# Streamlit Community Cloud injects secrets at runtime; never commit them.
+.streamlit/secrets.toml
