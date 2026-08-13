@@ -18,14 +18,14 @@ tool, and returns ranked matches with per-channel similarity scores.
 
 Visual similarity search over a real saree catalogue, built as a portfolio project.
 
-[![CI](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/ci.yml)
-[![Live health check](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/live-health-check.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/live-health-check.yml)
-[![Docker smoke test](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/docker-smoke-test.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/docker-smoke-test.yml)
+[![CI](https://github.com/Iqbalmeerajohn/saree-visual-similarity-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Iqbalmeerajohn/saree-visual-similarity-search/actions/workflows/ci.yml)
+[![Live health check](https://github.com/Iqbalmeerajohn/saree-visual-similarity-search/actions/workflows/live-health-check.yml/badge.svg)](https://github.com/Iqbalmeerajohn/saree-visual-similarity-search/actions/workflows/live-health-check.yml)
+[![Docker smoke test](https://github.com/Iqbalmeerajohn/saree-visual-similarity-search/actions/workflows/docker-smoke-test.yml/badge.svg)](https://github.com/Iqbalmeerajohn/saree-visual-similarity-search/actions/workflows/docker-smoke-test.yml)
 
 | | |
 |---|---|
 | **Live app** | **https://saree-visual-similarity-search.streamlit.app** |
-| **Repository** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search |
+| **Repository** | https://github.com/Iqbalmeerajohn/saree-visual-similarity-search |
 | **Corpus** | 1,059 catalogue images · 645 designs |
 | **Embedding model** | `Marqo/marqo-fashionSigLIP` (fashion-domain SigLIP, ViT-B/16) |
 | **Vector store** | FAISS `IndexFlatIP` — exact cosine |

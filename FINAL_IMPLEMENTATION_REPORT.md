@@ -20,7 +20,7 @@
 | 8 | **Deploy to a public URL** | **DONE** | **https://saree-visual-similarity-search.streamlit.app** — Streamlit Community Cloud, free tier, opened and tested end to end. See §7 |
 | 9 | Documentation of decisions and trade-offs | **DONE** | `README.md`, this report |
 | 10 | Tests | **DONE** | 85 tests, all passing |
-| 11 | Push to GitHub | **DONE** | https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search — public, `main`, 16 commits, 1,133 files, verified clean |
+| 11 | Push to GitHub | **DONE** | https://github.com/Iqbalmeerajohn/saree-visual-similarity-search — public, `main`, 16 commits, 1,133 files, verified clean |
 
 **All 11 requirements are DONE.** The application is live, publicly reachable, and was
 tested end to end against the deployed URL — including one bug that only surfaced
@@ -345,7 +345,7 @@ rejects.
 | Property | Value |
 |---|---|
 | Platform | **Streamlit Community Cloud**, free tier — total cost 0 |
-| Source | `Iqbalmeerajohn/tailortalk-saree-visual-search`, branch `main`, entry `app.py` |
+| Source | `Iqbalmeerajohn/saree-visual-similarity-search`, branch `main`, entry `app.py` |
 | Python | 3.13, selected explicitly; the 3.14 default risks missing wheels for the pinned native packages |
 | Secrets | `GOOGLE_API_KEY`, `LLM_PROVIDER=gemini`, `LLM_MODEL`, `TORCH_THREADS` set as Community Cloud secrets, never committed |
 | Index rebuilt at startup | **No** — precomputed and committed; the boot log shows only `loaded 314 weight tensors` |
@@ -448,7 +448,7 @@ is a front-end caching artifact, not an application defect.
 
 **DONE — pushed and verified.**
 
-**Repository**: https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search
+**Repository**: https://github.com/Iqbalmeerajohn/saree-visual-similarity-search
 
 Authenticated using the GitHub credential already stored in Windows Credential
 Manager via Git Credential Manager, so no token was handled, printed or persisted by
