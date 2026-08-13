@@ -108,6 +108,68 @@ Expect the first query after a cold start to take ~10–20 s on free-tier hardwa
 
 ---
 
+---
+
+## Continuous integration and external monitoring
+
+Verification runs on GitHub Actions, not on a developer machine. Three bounded
+workflows, all on standard `ubuntu-latest` runners (free for public repositories):
+
+| Workflow | Triggers | Typical duration |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | push to `main`, pull requests, manual | ~1 min hygiene + ~2.5 min tests |
+| [`live-health-check.yml`](.github/workflows/live-health-check.yml) | push to `main`, manual, every 6 hours | ~2 min |
+| [`docker-smoke-test.yml`](.github/workflows/docker-smoke-test.yml) | build-input changes, manual, weekly | ~2.5 min |
+
+**GitHub Actions does not host the application.** It runs the test suite and observes
+the deployed app from outside. Hosting remains Streamlit Community Cloud.
+
+### Deployment flow
+
+Community Cloud redeploys automatically from `main`, so there is no bespoke deployment
+step to maintain:
+
+```
+push to main -> GitHub Actions CI (tests)
+             -> Community Cloud rebuilds and restarts the app   (asynchronous)
+             -> live-health-check waits out the redeploy, then verifies the public URL
+```
+
+Because the redeploy is asynchronous, the health workflow does not assume the new build
+is live the instant GitHub accepts the commit. On a `push` event it waits a bounded
+settle period and then retries within a 600-second ceiling, so a green run means the
+public URL was actually reachable and usable — not merely that the push succeeded.
+
+What it does **not** verify is *which commit* is serving: Community Cloud exposes no
+build identifier to the running app, so version confirmation would need a marker
+committed on every push. That was judged not worth the churn, and is stated here rather
+than implied.
+
+### Reproducing the checks locally
+
+Both checkers are committed scripts rather than inline YAML, so nothing CI does is
+invisible:
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest tests/ -q                        # 85 tests
+
+pip install requests
+python scripts/06_health_check.py       # reachability + Streamlit liveness
+
+pip install playwright && playwright install --with-deps chromium
+python scripts/07_smoke_live.py         # confirms the app reached a usable state
+```
+
+### Secrets
+
+The health workflows need **no secrets at all** — the app is public and neither stage
+authenticates. CI deliberately runs with no LLM API key so the suite stays
+deterministic and offline: the agent's tool-calling loop is driven by a stub LLM, and
+the provider layer is asserted without a network call. The only place a real credential
+lives is the Community Cloud secret store, where `GOOGLE_API_KEY` powers the deployed
+agent.
+
 ## Rebuilding the index from scratch
 
 Not needed to deploy — the artifacts are committed — but fully reproducible:

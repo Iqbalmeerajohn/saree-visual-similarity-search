@@ -477,6 +477,49 @@ Contents verified against the GitHub API after push:
 
 ---
 
+---
+
+## 13. Continuous integration and cloud verification
+
+Verification no longer depends on a developer machine being switched on. Three bounded
+GitHub Actions workflows run on standard `ubuntu-latest` runners, free for a public
+repository, with no larger, GPU or self-hosted runners anywhere.
+
+| Workflow | Triggers | What it proves | Verified run |
+|---|---|---|---|
+| `ci.yml` | push `main`, PR, manual | Every Python file parses; no secret-shaped literal, `.env` or `secrets.toml` committed; index artifacts present and self-consistent; **85 tests pass** | CI #2 push, CI #3 pull_request — both success, `85 passed in 58.41s` |
+| `live-health-check.yml` | push `main`, manual, every 6h | Public URL reachable with cookies and `_stcore/health` = `ok`; headless Chromium confirms the app reached a usable state | #2 push, #3 workflow_dispatch — both success |
+| `docker-smoke-test.yml` | build-input changes, manual, weekly | The `Dockerfile` builds (1.75 GB), the container boots, Streamlit answers on port 7860 | #2 push, #3 workflow_dispatch — both success |
+
+All four trigger types were exercised for real: `push`, `pull_request` (via PR #1),
+`workflow_dispatch` (dispatched through the API), and `schedule` (cron declared and
+syntactically validated; it fires on GitHub's clock).
+
+### Two things worth calling out
+
+**The Dockerfile is no longer unverified.** Earlier revisions of this report noted it
+had never been executed anywhere, because the build host had no Docker daemon and no
+room for a multi-GB torch image. It now builds and boots in CI. The first attempt
+failed and the failure was instructive: the image built fine, and a *cosmetic* size
+report using a `divf` Go template — a function absent from the runner's Docker template
+engine — exited 64 and killed the job before the container ever started. A reporting
+line must not be able to fail a build.
+
+**HTTP 200 cannot certify this app.** Streamlit renders client-side; the served HTML is
+a ~1.5 KB bootstrap shell whose only recognisable strings are generic Streamlit ones, so
+grepping the response for "Saree" would fail against a perfectly healthy deployment.
+The browser stage asserts the sidebar corpus line (`N images - N designs`), rendered
+only after `load_index()` succeeds, matched on shape rather than exact counts so
+re-indexing cannot turn the monitor red. Note also that "TailorTalk" appears in the
+repository documentation but never in the application UI, so it is deliberately not
+asserted; a marker the app never renders would be a permanently red check.
+
+### Test count correction
+
+An earlier revision of section 5 gave the per-module split as `test_search.py` 15 and
+`test_llm_provider.py` 15. `pytest --collect-only` reports **17** and **13**. The total
+of 85 was correct; the breakdown was not, and is now fixed.
+
 ## 10. Known limitations
 
 - **The Dockerfile is not the production path.** The live deployment runs on
@@ -528,6 +571,9 @@ Contents verified against the GitHub API after push:
 | GitHub pushed and verified | ✅ public, `main`, 16 commits, contents API-verified |
 | README complete | ✅ |
 | No secrets committed | ✅ verified absent from working tree and all history |
+| Continuous integration | ✅ 3 workflows on free standard runners; all triggers exercised (section 13) |
+| External health monitoring | ✅ reachability + browser smoke test, every 6h, laptop-independent |
+| Dockerfile executed | ✅ builds and boots in CI (previously unverified) |
 | Final report complete | ✅ this document |
 | Zero cost | ✅ free Streamlit tier, Gemini free tier, no billing enabled anywhere |
 
