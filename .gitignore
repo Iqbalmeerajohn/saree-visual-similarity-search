@@ -26,3 +26,7 @@ Thumbs.db
 
 # Streamlit Community Cloud injects secrets at runtime; never commit them.
 .streamlit/secrets.toml
+
+# Diagnostics written by scripts/07_smoke_live.py when run locally (screenshots,
+# captured page text). CI uploads these as artifacts instead of committing them.
+smoke-diagnostics/
