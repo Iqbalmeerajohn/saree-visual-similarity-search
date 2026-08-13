@@ -18,6 +18,10 @@ tool, and returns ranked matches with per-channel similarity scores.
 
 Built for the TailorTalk internship assignment.
 
+[![CI](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/ci.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/ci.yml)
+[![Live health check](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/live-health-check.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/live-health-check.yml)
+[![Docker smoke test](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/docker-smoke-test.yml/badge.svg)](https://github.com/Iqbalmeerajohn/tailortalk-saree-visual-search/actions/workflows/docker-smoke-test.yml)
+
 | | |
 |---|---|
 | **Live app** | **https://tailortalk-saree-visual-search.streamlit.app** |
@@ -59,6 +63,7 @@ Built for the TailorTalk internship assignment.
 - [What I did to improve search quality](#what-i-did-to-improve-search-quality)
 - [Evaluation](#evaluation)
 - [Setup](#setup)
+- [Cloud deployment architecture](#cloud-deployment-architecture)
 - [Deployment](#deployment)
 - [Assumptions](#assumptions)
 - [Trade-offs](#trade-offs)
@@ -659,6 +664,84 @@ python -m pytest tests/ -q
 ```
 
 ---
+
+---
+
+## Cloud deployment architecture
+
+The production application does not depend on a developer laptop being online.
+Source control, verification and hosting are three separate systems:
+
+```
+Developer laptop            (optional -- only needed to author changes)
+      |
+      v
+GitHub                      source control
+      |
+      v
+GitHub Actions              CI/CD and external verification
+      |-- ci.yml                    repo hygiene + 85-test suite on every push/PR
+      |-- live-health-check.yml     HTTP reachability + browser smoke test,
+      |                             on push, on demand, and every 6 hours
+      +-- docker-smoke-test.yml     builds and boots the container image
+      |
+      v
+Streamlit Community Cloud   live application hosting (redeploys from `main`)
+      |
+      v
+Public application          https://tailortalk-saree-visual-search.streamlit.app
+```
+
+**GitHub Actions is not the web host.** It runs tests and observes the deployment from
+outside; hosting stays on Streamlit Community Cloud. Every workflow is finite and
+bounded -- no long-lived job, no `while true`, no indefinite sleep -- and all of them
+run on standard `ubuntu-latest` runners, which are free for public repositories.
+
+### What each workflow actually proves
+
+| Workflow | Triggers | Proves |
+|---|---|---|
+| **CI** | push to `main`, PR, manual | Every Python file parses; no secret-shaped literal, `.env` or `secrets.toml` is committed; the index artifacts exist and are self-consistent (thumbnail count matches `n_images`, score calibration present); all **85 tests** pass |
+| **Live health check** | push to `main`, manual, every 6h | The public URL is reachable with cookies enabled and Streamlit's own `_stcore/health` returns `ok`; then a headless Chromium confirms the app reached a **usable** state |
+| **Docker smoke test** | Dockerfile/requirements changes, manual, weekly | The committed `Dockerfile` builds, the container boots, and Streamlit serves on the declared port 7860 |
+
+### Two design details worth knowing
+
+**Health checking must be cookie-aware.** Community Cloud performs a session-cookie
+handshake in front of every app, including public ones. A bare `curl -L` cannot carry
+the cookie between hops, bounces through `share.streamlit.io/-/auth/app`, and reports
+`303` — which looks exactly like an authentication wall and is not one. The same
+anonymous request with a cookie jar returns `200`. `scripts/06_health_check.py` always
+uses a session, and says so in its docstring so the mistake is not repeated.
+
+**HTTP 200 is not enough to call the app healthy.** Streamlit renders client-side, so
+the served HTML is a ~1.5 KB bootstrap shell containing no catalogue text — grepping
+the response for "Saree" would fail on a perfectly healthy deployment. The browser
+stage asserts the sidebar corpus line (`N images · N designs`), which is rendered only
+after `load_index()` succeeds, so it distinguishes "a web server answered" from "the
+app loaded its index". It matches on **shape rather than exact counts**, so
+re-indexing the catalogue cannot turn the monitor red.
+
+### Running the same checks locally
+
+The workflows call committed scripts, not inline logic, so anything CI does can be
+reproduced by hand:
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest tests/ -q                                    # the 85-test suite
+
+pip install requests
+python scripts/06_health_check.py                   # reachability + liveness
+
+pip install playwright && playwright install --with-deps chromium
+python scripts/07_smoke_live.py                     # app-usable smoke test
+```
+
+### Scheduled-workflow caveat
+
+GitHub disables scheduled workflows in repositories with no commit activity for 60
+days. If the 6-hourly health check goes quiet, re-enable it from the Actions tab.
 
 ## Deployment
 

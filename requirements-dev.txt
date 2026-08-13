@@ -1,0 +1,9 @@
+# Development and CI dependencies, on top of requirements.txt.
+#
+# Kept separate so the deployed application never installs a test runner, and
+# pinned for the same reason everything else is: a silent upstream bump must not be
+# able to change what CI reports.
+#
+#     pip install -r requirements.txt -r requirements-dev.txt
+
+pytest==9.1.1

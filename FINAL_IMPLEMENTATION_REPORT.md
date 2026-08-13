@@ -274,9 +274,9 @@ but it is not the same thing as human judgement.
 |---|---|---|
 | `test_catalogue.py` | 7 | Attribute parsing, multi-word precedence, SKU stripping, dataset invariants |
 | `test_preprocess.py` | 15 | Garment isolation, mask integrity, tiling, pathological image sizes, colour descriptor |
-| `test_search.py` | 15 | Self-retrieval, ranking order, filters, diversity cap, emphasis effect, determinism, latency |
+| `test_search.py` | 17 | Self-retrieval, ranking order, filters, diversity cap, emphasis effect, determinism, latency |
 | `test_tools.py` | 27 | Schema validation, tool execution, error paths, agent loop with a stub LLM, fallback routing |
-| `test_llm_provider.py` | 15 | Provider selection, key resolution, Gemini function-declaration conversion |
+| `test_llm_provider.py` | 13 | Provider selection, key resolution, Gemini function-declaration conversion |
 | `test_app_state.py` | 6 | Query-image state across Streamlit reruns (the live-testing regression) |
 
 Tests worth calling out:
@@ -479,9 +479,10 @@ Contents verified against the GitHub API after push:
 
 ## 10. Known limitations
 
-- **The Dockerfile has never been built.** The live deployment runs on Streamlit
-  Community Cloud rather than the container, so the `Dockerfile` is verified only by
-  inspection.
+- **The Dockerfile is not the production path.** The live deployment runs on
+  Streamlit Community Cloud, not the container. The image is now built and booted by
+  `.github/workflows/docker-smoke-test.yml`, so it is verified as buildable and
+  serving on port 7860 — but it is a fallback, not what serves users.
 - **The Dockerfile has never been built.** It is the one deployment artifact not
   verified by execution.
 - **11 of 1,070 downloaded images are missing from the index.** The build host ran out

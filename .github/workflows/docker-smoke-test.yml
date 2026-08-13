@@ -1,0 +1,119 @@
+name: Docker smoke test
+
+# Proves the committed Dockerfile actually builds and boots. It was written as a
+# deployment fallback but had never been executed anywhere -- the development machine
+# had no Docker daemon and no room for a multi-GB torch image -- so until this
+# workflow existed the Dockerfile was verified only by inspection.
+#
+# The image is built and run, never pushed: no registry, no Docker Hub, no cost.
+#
+# Deliberately NOT on every push. A torch install is several minutes, and nothing
+# about the Dockerfile changes when application code does. It runs when the build
+# inputs change, on demand, and once a week to catch upstream base-image drift.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "requirements.txt"
+      - "constraints.txt"
+      - ".github/workflows/docker-smoke-test.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "requirements.txt"
+  workflow_dispatch:
+  schedule:
+    # Mondays 05:00 UTC.
+    - cron: "0 5 * * 1"
+
+concurrency:
+  group: docker-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-boot:
+    name: Build image and boot container
+    runs-on: ubuntu-latest
+    # Generous ceiling for the torch install, but still finite.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner disk before build
+        run: df -h / | tail -1
+
+      # Plain `docker build`: buildx + gha cache would help repeat runs, but a torch
+      # layer is ~2 GB and would churn the 10 GB cache budget shared with the model
+      # cache in CI. This workflow runs rarely, so a cold build is the better trade.
+      - name: Build image
+        run: |
+          docker build -t saree-search:ci .
+          echo "--- image size ---"
+          docker image inspect saree-search:ci \
+            --format '{{.RepoTags}} {{printf "%.0f" (divf .Size 1048576)}} MB'
+
+      - name: Start container
+        # No API key is passed. Without one the app uses its deterministic fallback,
+        # which is exactly what should be exercised here: this test is about the
+        # container booting, not about the LLM.
+        run: |
+          docker run -d --name saree-ci -p 7860:7860 \
+            -e TORCH_THREADS=2 \
+            saree-search:ci
+          echo "container started"
+
+      - name: Wait for Streamlit to serve on the declared port
+        # app_port in README front matter is 7860 and the Dockerfile binds 7860; this
+        # asserts they actually agree. Bounded: 40 attempts x 5s = 200s ceiling.
+        run: |
+          set -euo pipefail
+          ok=0
+          for i in $(seq 1 40); do
+            if body=$(curl -fsS --max-time 5 http://localhost:7860/_stcore/health 2>/dev/null); then
+              echo "attempt $i: /_stcore/health -> $body"
+              if [ "$body" = "ok" ]; then ok=1; break; fi
+            else
+              echo "attempt $i: not serving yet"
+            fi
+            sleep 5
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::Streamlit did not report healthy on port 7860 within 200s"
+            exit 1
+          fi
+          echo "PASS: container serves Streamlit on port 7860"
+
+      - name: Root path responds
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 http://localhost:7860/)
+          echo "GET / -> $code"
+          # Streamlit renders client-side, so this only proves the shell is served.
+          # Real application readiness is covered by the browser smoke test in
+          # live-health-check.yml against the deployed app.
+          [ "$code" = "200" ] || { echo "::error::root path returned $code"; exit 1; }
+
+      - name: Container logs
+        if: always()
+        run: |
+          echo "--- docker logs saree-ci ---"
+          docker logs saree-ci 2>&1 | tail -60 || true
+
+      - name: Container is still running (did not crash after boot)
+        run: |
+          state=$(docker inspect -f '{{.State.Status}}' saree-ci)
+          echo "container state: $state"
+          [ "$state" = "running" ] || { echo "::error::container is $state"; exit 1; }
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker rm -f saree-ci >/dev/null 2>&1 || true
+          docker image rm saree-search:ci >/dev/null 2>&1 || true
+          df -h / | tail -1

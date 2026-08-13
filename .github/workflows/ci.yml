@@ -1,0 +1,199 @@
+name: CI
+
+# Runs the project's own test suite on GitHub's infrastructure, so verification no
+# longer depends on a developer laptop being switched on.
+#
+# Standard `ubuntu-latest` runners only: free for public repositories, no larger
+# runners, no GPU, no self-hosted anything.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Only the newest run per branch matters; supersede the rest to avoid burning minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # 3.13 is what Streamlit Community Cloud runs this app on, and what the pinned
+  # native wheels (torch 2.13, faiss-cpu 1.15, numpy 2.3) are verified against.
+  PYTHON_VERSION: "3.13"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+  # The app is CPU-only; keep thread counts modest on a 2-4 core runner.
+  TORCH_THREADS: "2"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Fast guards. No torch, no model download: finishes in well under a minute and
+  # gives immediate feedback if something structural is wrong.
+  # ---------------------------------------------------------------------------
+  hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Every Python file parses
+        run: |
+          python - <<'EOF'
+          import ast, pathlib, sys
+          bad = []
+          for path in sorted(pathlib.Path(".").rglob("*.py")):
+              if "__pycache__" in path.parts:
+                  continue
+              try:
+                  ast.parse(path.read_text(encoding="utf-8"))
+              except SyntaxError as exc:
+                  bad.append(f"{path}: {exc}")
+          print(f"parsed {sum(1 for _ in pathlib.Path('.').rglob('*.py'))} files")
+          if bad:
+              print("SYNTAX ERRORS:", *bad, sep="\n  ")
+              sys.exit(1)
+          print("OK: all Python files parse")
+          EOF
+
+      - name: No secrets committed
+        run: |
+          python - <<'EOF'
+          import re, subprocess, sys, pathlib
+          # Prefixes long enough that prose mentioning "hf_" or "GOOGLE_API_KEY"
+          # cannot trip them; only a real token-shaped literal will.
+          patterns = {
+              "huggingface token": re.compile(r"hf_[A-Za-z0-9]{30,}"),
+              "google api key":    re.compile(r"AIza[A-Za-z0-9_\-]{30,}"),
+              "google oauth-style key": re.compile(r"\bAQ\.[A-Za-z0-9_\-]{40,}"),
+              "anthropic key":     re.compile(r"sk-ant-[A-Za-z0-9\-_]{20,}"),
+              "openai key":        re.compile(r"\bsk-[A-Za-z0-9]{40,}"),
+              "aws access key":    re.compile(r"AKIA[0-9A-Z]{16}"),
+              "private key block": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+          }
+          tracked = subprocess.run(["git", "ls-files"], capture_output=True,
+                                   text=True, check=True).stdout.split()
+          findings = []
+          for name in tracked:
+              path = pathlib.Path(name)
+              if not path.is_file():
+                  continue
+              try:
+                  text = path.read_text(encoding="utf-8", errors="ignore")
+              except OSError:
+                  continue
+              for label, pattern in patterns.items():
+                  if pattern.search(text):
+                      findings.append(f"{name}: possible {label}")
+
+          # These must never be tracked, whatever their contents.
+          forbidden = [n for n in tracked
+                       if n == ".env" or n.endswith("/.env") or "secrets.toml" in n]
+          findings += [f"{n}: file must never be committed" for n in forbidden]
+
+          print(f"scanned {len(tracked)} tracked files")
+          if findings:
+              print("POSSIBLE SECRETS COMMITTED:", *findings, sep="\n  ")
+              sys.exit(1)
+          print("OK: no secret-shaped literals, no .env, no secrets.toml")
+          EOF
+
+      - name: Committed index artifacts are present and self-consistent
+        run: |
+          python - <<'EOF'
+          import json, pathlib, sys
+          index = pathlib.Path("index")
+          required = ["global.faiss", "tiles.npy", "colour.npy",
+                      "metadata.parquet", "build_info.json"]
+          missing = [f for f in required if not (index / f).exists()]
+          if missing:
+              print("MISSING INDEX ARTIFACTS:", missing)
+              print("The deployed app loads these at startup and never rebuilds them.")
+              sys.exit(1)
+
+          info = json.loads((index / "build_info.json").read_text(encoding="utf-8"))
+          thumbs = list((index / "thumbs").glob("*.webp"))
+          print(f"n_images     : {info.get('n_images')}")
+          print(f"n_designs    : {info.get('n_designs_sku')}")
+          print(f"model        : {info.get('embedding_model')}")
+          print(f"thumbnails   : {len(thumbs)}")
+          print(f"calibration  : {'present' if 'score_calibration' in info else 'MISSING'}")
+
+          problems = []
+          if info.get("n_images", 0) < 1000:
+              problems.append(f"n_images looks wrong: {info.get('n_images')}")
+          if len(thumbs) != info.get("n_images"):
+              problems.append(f"thumbnail count {len(thumbs)} != n_images {info.get('n_images')}")
+          if "score_calibration" not in info:
+              problems.append("score_calibration missing: every result would display as 100%")
+          if problems:
+              print("INDEX PROBLEMS:", *problems, sep="\n  ")
+              sys.exit(1)
+          print("OK: index artifacts present and consistent")
+          EOF
+
+  # ---------------------------------------------------------------------------
+  # The real suite. Heavier: installs torch and downloads the FashionSigLIP
+  # checkpoint, which the retrieval and tool tests genuinely need.
+  # ---------------------------------------------------------------------------
+  tests:
+    name: Test suite (85 tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      # ~775 MB checkpoint. Cached so only the first run on a given model pays for
+      # the download; subsequent runs restore it in seconds.
+      - name: Cache Hugging Face model checkpoint
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-marqo-fashionsiglip-${{ runner.os }}-v1
+          restore-keys: |
+            hf-marqo-fashionsiglip-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # Reuses the repository's own pinned dependency strategy, including the
+          # CPU-only torch index declared inside requirements.txt.
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Report resolved environment
+        run: |
+          python -c "import sys; print('python', sys.version)"
+          pip list | grep -Ei '^(torch|numpy|faiss-cpu|safetensors|transformers|streamlit|langchain-core|langchain-google-genai|pydantic|pytest|open-clip-torch) ' || true
+
+      - name: Run test suite
+        # No API keys are provided on purpose: the suite must stay deterministic and
+        # offline. The agent's tool-calling loop is exercised with a stub LLM, and the
+        # provider layer is asserted without any network call.
+        run: pytest tests/ -v --tb=short --durations=10
+
+      - name: Confirm the suite really ran
+        if: always()
+        run: |
+          # A suite that silently collects zero tests must not look like a pass.
+          count=$(pytest tests/ --collect-only -q 2>/dev/null | grep -cE '^tests/' || true)
+          echo "collected tests: $count"
+          if [ "$count" -lt 80 ]; then
+            echo "::error::expected at least 80 tests, collected $count"
+            exit 1
+          fi
