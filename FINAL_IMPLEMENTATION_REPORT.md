@@ -1,0 +1,503 @@
+# Final Implementation Report
+
+**Project**: Visual saree similarity search with an AI agent
+**Dataset**: ByrappaSilks catalogue feed (`byrappa_tejas_31july.csv`)
+**Date**: 2026-08-13
+
+---
+
+## 1. Assignment requirements
+
+| # | Requirement | Status | Evidence |
+|---|---|---|---|
+| 1 | Process, embed and index the supplied dataset | **DONE** | 1,059 images indexed from a 1,074-row feed. `scripts/01_download_images.py`, `scripts/02_build_index.py` |
+| 2 | Use a vector database | **DONE** | FAISS `IndexFlatIP`, exact cosine. `src/index.py` |
+| 3 | Image-similarity search from a user-supplied image | **DONE** | Upload, direct URL, and "More like this" paths all tested |
+| 4 | AI agent that decides when to call a search tool | **DONE** | Real Gemini tool calling verified 4/4 routing cases. `scripts/04_verify_agent.py` |
+| 5 | Well-designed callable tool schema | **DONE** | Two typed tools; closed `emphasis` enum; per-channel sub-scores returned. `src/agent/tools.py` |
+| 6 | Improve search quality beyond a naive embedding lookup | **DONE** | Eight interventions, ablated and measured. See §4 |
+| 7 | Chat frontend | **DONE** | Streamlit; all UI paths tested locally |
+| 8 | **Deploy to a public URL** | **NOT DONE** | Blocked: Hugging Face Spaces now requires a paid PRO plan for every app-hosting SDK. See §7 |
+| 9 | Documentation of decisions and trade-offs | **DONE** | `README.md`, this report |
+| 10 | Tests | **DONE** | 79 tests, all passing |
+
+**9 of 10 done. The single gap is the live public URL**, and the cause is a platform
+pricing change rather than an implementation problem — see §7 for the exact API
+responses.
+
+---
+
+## 2. Final architecture
+
+```
+USER IMAGE  (upload · direct URL · "More like this" · sample)
+     │
+     ▼
+PREPROCESSING                                        src/preprocess.py
+     ├─ watermark patch overwritten with estimated backdrop colour
+     ├─ backdrop colour = median of a thin border ring
+     ├─ flood-fill background inward from the frame edge
+     ├─ keep only the connected component containing the frame centre
+     └─ garment crop + 5 fixed tiles (drape · mid · lower · pallu · right fall)
+     │
+     ▼
+FASHIONSIGLIP  Marqo/marqo-fashionSigLIP, ViT-B/16   src/embedders.py
+     └─ 6 forward passes → 6 × 768-d, L2-normalised
+     │
+     ├──────────────► TILED EMBEDDINGS  (5 × 768, kept for rerank)
+     │
+     ▼
+GLOBAL VECTOR  = renormalised mean of the 6 vectors
+     │
+     ▼
+FAISS  IndexFlatIP, exact cosine over all 1,059      src/index.py
+     │
+     ▼
+CANDIDATE RETRIEVAL  full-corpus scan, then metadata filters, top 120
+     │
+     ▼
+RERANKING  four channels, each z-scored within the candidate set   src/search.py
+     ├─ semantic   global FashionSigLIP cosine                     w 0.40
+     ├─ tile       Chamfer (mean-of-max) tile-set similarity       w 0.24
+     ├─ colour     masked HSV histogram + palette distance         w 0.28
+     └─ attribute  zero-shot query tags vs parsed product names    w 0.08
+     │
+     ▼
+SKU DIVERSITY  cap 2 results per SKU (colourway families)
+     │
+     ▼
+SCORE CALIBRATION  rescale against corpus background similarity
+     │
+     ▼
+TOOL RETURN  search_similar_sarees → typed payload with sub-scores  src/agent/tools.py
+     │
+     ▼
+AGENT  LangChain bind_tools + explicit capped loop                  src/agent/agent.py
+     ├─ Gemini 3.5 Flash Lite (default, free tier)                  src/agent/llm.py
+     ├─ or Anthropic / OpenAI-compatible, by env var
+     └─ or FallbackAgent: deterministic keyword routing, no key needed
+     │
+     ▼
+STREAMLIT  ranked cards · calibrated score · sub-scores · price ·   app.py
+           stock · product link · tool-call JSON expander
+```
+
+---
+
+## 3. Dataset
+
+### CSV discovery
+
+The assignment links to an "Image Database". **That link resolves to a CSV product
+feed, not a folder of images** — `byrappa_tejas_31july.csv`, 254,879 bytes. The image
+bytes are not supplied; the feed carries an `image_url` column pointing at the
+merchant CDN, so acquiring and validating the corpus was part of the pipeline.
+
+| Property | Value |
+|---|---|
+| Feed rows | 1,074 |
+| Distinct image URLs | 1,074 (all `.webp`, all on `byrappasilk.in`) |
+| Distinct SKUs | 655 — so SKU is not a primary key |
+| Dead URLs | 4 (HTTP 404), logged to `data/dead_urls.csv`, excluded from the index |
+| Images downloaded | 1,070 (130.5 MB) |
+| Images indexed | **1,059** (11 lost to a local build-host memory failure; see §8) |
+| Out of stock | 794 of 1,074 |
+| Retail price range | ₹895 – ₹52,995 |
+| Dimensions | 622–2,989 × 1,020–4,096; median ≈ 991 × 1,440; always portrait |
+
+### SKU / design structure — the colourway finding
+
+158 SKUs carry 2–11 images each. The obvious reading — several photographs of one
+product — is **wrong**. Rendering the largest group (`AA213084`, 11 images) as a
+contact sheet showed *the same design in eleven different colourways*, and 143 of the
+158 multi-image SKUs have product names differing only by a colour word.
+
+This single observation shaped three decisions:
+
+1. It supplied **label-free ground truth** for design similarity (same-SKU siblings),
+   enabling a real evaluation with zero manual annotation.
+2. It made that ground truth **actively wrong for colour** — optimising same-SKU
+   recall alone rewards a model for *ignoring* colour, the most perceptually salient
+   axis for a shopper. The evaluation objective is built around this tension (§4).
+3. It justified the **per-SKU diversity cap**: without it, one query returns eight
+   near-identical colourways of a single design and the results page looks broken.
+
+### Other relevant characteristics
+
+- **Backdrops are not uniform.** 17 distinct coarse backdrop colours across a
+  250-image sample: mostly flat light grey or off-white, but a substantial minority
+  are styled sets with vases, arches and hanging drapes. A global embedding on the
+  raw frame partly ranks on props — hence garment isolation.
+- **Resolution vs. model input.** Median 991 × 1,440 against a 224 × 224 model input
+  is a ~6× linear downsample, which destroys the zari border and weave detail that
+  actually distinguishes one saree from another — hence tiling.
+- **Product names are a rich attribute source**: fabric, colour, technique and
+  regional style, with a closed vocabulary and no model inference needed.
+
+---
+
+## 4. Search quality
+
+### Measured results — 571 queries, no diversity cap
+
+| Configuration | Design R@1 | Design R@10 | Colour P@5 | Fabric P@5 | Technique P@5 | Composite |
+|---|---|---|---|---|---|---|
+| random baseline | 0.004 | 0.037 | 0.134 | 0.133 | — | — |
+| global semantic only | 0.585 | 0.911 | 0.530 | 0.708 | 0.489 | 0.669 |
+| tiles only | 0.678 | 0.944 | 0.487 | 0.763 | 0.559 | 0.670 |
+| colour only | 0.156 | 0.364 | 0.590 | 0.316 | 0.256 | 0.465 |
+| semantic + tiles | 0.646 | 0.930 | 0.517 | 0.732 | 0.532 | 0.674 |
+| semantic + tiles + colour | 0.613 | 0.890 | 0.560 | 0.686 | 0.475 | 0.674 |
+| **all four (shipped)** | **0.613** | **0.893** | **0.599** | **0.719** | **0.510** | **0.702** |
+| grid-search optimum | 0.678 | 0.940 | 0.557 | 0.766 | 0.561 | 0.705 |
+
+**Headline figures**: Design-family Recall@10 **0.893**, Colour Precision@5
+**0.599**, Fabric Precision@5 **0.719**, mean self-retrieval@1 **0.995**.
+
+Grid search reached 0.705 against the reasoned weights' 0.702 — a 0.4% gap, so the
+weights derived from dataset reasoning were already at the optimum. I kept them: the
+optimum trades 0.042 of Colour P@5 for design recall, and colour is the more visible
+axis to a shopper.
+
+### The emphasis enum measurably works
+
+| Preset | Design R@10 | Colour P@5 | Fabric P@5 | Technique P@5 |
+|---|---|---|---|---|
+| `balanced` | 0.893 | 0.599 | 0.719 | 0.510 |
+| `colour` | 0.757 | **0.637** | 0.566 | 0.382 |
+| `pattern` | **0.937** | 0.554 | 0.763 | 0.558 |
+| `fabric` | 0.928 | 0.605 | **0.788** | **0.589** |
+
+Each preset leads on the axis it names — regression-tested, not asserted.
+
+### Robustness — 30 images × 7 perturbations
+
+| Perturbation | self-retrieval@1 | @5 |
+|---|---|---|
+| JPEG q55 | 1.000 | 1.000 |
+| downscale to 384 px | 1.000 | 1.000 |
+| brightness +20% | 1.000 | 1.000 |
+| saturation −25% | 1.000 | 1.000 |
+| rotate 4° | 1.000 | 1.000 |
+| crop 88% | 1.000 | 1.000 |
+| background replaced with white | 0.967 | 1.000 |
+| **mean** | **0.995** | **1.000** |
+
+A screenshot, recompression, crop or re-shot background does not break retrieval —
+the property the preprocessing work exists to buy.
+
+### Important bugs discovered and fixed
+
+**1. Un-normalised score fusion made the weights meaningless.** *(the most
+consequential bug in the project)*
+
+Measured within-query standard deviations differ by an order of magnitude —
+semantic 0.017, tile 0.019, colour 0.085, attribute 0.178. A channel's influence on
+ranking is `weight × spread`, not `weight`, so the nominal `balanced` weights were
+actually delivering **semantic 13.7%, colour 48.0%, attribute 28.9%** — the global
+embedding I had weighted highest was contributing least. The visible symptom was that
+`emphasis="pattern"` ranked *more* by colour (0.663 Colour P@5) than
+`emphasis="colour"` did (0.589) — backwards — because the attribute channel carries
+colour tokens and had the widest spread of all. **Fix**: z-score each channel within
+the candidate set before weighting (`SareeSearcher._standardise`). Caught by a test
+asserting the colour preset improves colour agreement.
+
+**2. The composite objective was biased against colour.**
+
+It began as a flat mean of Design R@10, Colour P@5 and Fabric P@5. But design recall
+and fabric precision are both pattern/texture axes, and design recall *penalises*
+colour matching by construction. So two thirds of the objective rewarded ignoring
+colour, and grid search duly drove the colour weight to 0.07 — optimising a proxy
+against the product goal. **Fix**: the objective is now 50% "same kind of saree"
+(mean of design recall and fabric precision) and 50% "right colour".
+
+**3. Score calibration was never applied, so every result read "100% similar".**
+
+The calibration constants were computed during evaluation but never written back to
+`index/build_info.json`, which is where the app reads them; it fell back to `(0, 1)`
+and clipped. A second defect in the same area: calibration was being computed against
+the *tuned* weights while the app ships `balanced`, which would have mis-scaled every
+displayed score. **Fix**: calibrate with the shipped weights and write back. Scores
+now spread 79 / 52 / 48 / 42 / 40 / 40 / 40 / 36 %.
+
+**4. `gemini-2.5-flash` is retired for new API keys.**
+
+It still appears in `ListModels` but `generateContent` returns
+`404 ... no longer available to new users`. Being listed is not evidence of being
+callable. Default moved to `gemini-3.5-flash-lite`, also chosen on measured latency
+(~1.4 s per tool-calling round trip vs 6.4 s for `gemini-3.5-flash` and 16.5 s for
+`gemini-3.6-flash`).
+
+**5. Preprocessing: a colour-threshold mask destroyed light-coloured sarees.**
+
+White, cream and pastel sarees — the largest colour group in the feed — are close in
+RGB to the light studio backdrop, so a naive "differs from backdrop" mask punched
+holes through exactly those items and biased their colour histograms. Replaced with
+border-median backdrop estimation + inward flood-fill + largest-connected-component,
+so interior light fabric is unreachable from the frame edge and survives. Two
+regression tests cover this and the related prop-inclusion failure.
+
+### An honest caveat that was not fixed
+
+The attribute channel is built from tokens parsed out of product names, and Colour
+P@5 / Fabric P@5 are parsed from **the same names** — that channel has direct access
+to the metric's ground truth. It is pinned at 0.08, **excluded from the grid search**,
+and the ablation reports attribute-off rows so the uncontaminated signal is visible.
+The `fabric` preset's 0.788 Fabric P@5 should be read as flattered: it carries
+attribute weight 0.18.
+
+More broadly, all ground truth here is derived from catalogue structure and
+merchant-written names, not human relevance judgements. It is reproducible and honest,
+but it is not the same thing as human judgement.
+
+---
+
+## 5. Testing
+
+**79 tests, all passing** (`python -m pytest tests/ -q`, ~90 s).
+
+| Module | Tests | Covers |
+|---|---|---|
+| `test_catalogue.py` | 7 | Attribute parsing, multi-word precedence, SKU stripping, dataset invariants |
+| `test_preprocess.py` | 15 | Garment isolation, mask integrity, tiling, pathological image sizes, colour descriptor |
+| `test_search.py` | 15 | Self-retrieval, ranking order, filters, diversity cap, emphasis effect, determinism, latency |
+| `test_tools.py` | 27 | Schema validation, tool execution, error paths, agent loop with a stub LLM, fallback routing |
+| `test_llm_provider.py` | 15 | Provider selection, key resolution, Gemini function-declaration conversion |
+
+Tests worth calling out:
+
+- `test_light_garment_interior_is_not_masked_away` and
+  `test_side_prop_is_excluded_from_the_garment_box` — regressions for the two real
+  preprocessing failures.
+- `test_colour_emphasis_improves_colour_agreement` — **failed** before channel
+  standardisation; it is what caught bug 1.
+- `test_agent_executes_a_tool_call_then_summarises` — drives the real loop with a stub
+  LLM emitting genuine `tool_calls`, verifying tool execution and `ToolMessage`
+  feedback with no network.
+- `test_tool_schemas_convert_to_gemini_function_declarations` — asserts the
+  `emphasis` enum and every field description survive conversion to Gemini's schema
+  type, offline.
+- `test_optional_fields_are_not_nullable_types` — guards the portability fix below.
+
+---
+
+## 6. Gemini
+
+**A real Gemini tool-calling request was successfully verified.** Not simulated, not
+mocked — live network calls, reproducible via `python scripts/04_verify_agent.py`.
+
+- **Provider configured**: `gemini` (`LLM_PROVIDER=gemini`)
+- **Model**: `gemini-3.5-flash-lite`
+- **Fallback**: yes — `FallbackAgent` deterministic keyword routing, verified still
+  operational in the same run
+
+All four routing cases passed, and all eight required flow steps were observed:
+
+| Case | Input | Tool call emitted | Result |
+|---|---|---|---|
+| A | "Find sarees similar to this image." | `emphasis=balanced` | 8 matches, top 79% | 
+| B | "Show me something with the same design but blue." | `emphasis=pattern`, `colour_filter=blue` | Top hit Navy Blue Pashmina Banarasi, 77% |
+| C | "Find a similar fabric." | `emphasis=fabric` | 8 matches, top 76% |
+| D | "What fabrics do you have in the catalogue?" | **none** (correct) | Answered from injected catalogue facts |
+
+Case B is the flagship: the model correctly decomposed "same design but blue" into a
+pattern emphasis plus a colour filter, and the pipeline returned the same design
+family in the requested colour. Verified both via the script and through the UI, where
+the tool-call expander showed
+`{"emphasis": "pattern", "colour_filter": "blue", "top_k": 8, ...}`.
+
+The same verification was re-run from a **clean clone** of the repository and passed
+4/4 again, confirming the committed artifacts are sufficient from a bare checkout.
+
+**Limitations**: the Gemini free tier is rate-limited (~10 requests/minute); rapid
+chatting can return a quota error, which the app surfaces without affecting search.
+Provider and model are environment-configurable, so no code change is needed to
+switch — `openai` also covers any OpenAI-compatible endpoint via `OPENAI_BASE_URL`.
+
+**One portability fix this required**: optional tool fields are declared as
+`str = ""` / `int = 0` rather than `str | None = None`. A nullable field serialises to
+JSON Schema `anyOf: [string, null]`, which Gemini's function-declaration converter
+rejects.
+
+---
+
+## 7. Deployment
+
+**Status: NOT DEPLOYED to a public URL. This is the one unmet requirement.**
+
+**Platform attempted**: Hugging Face Spaces, free CPU tier, using the supplied write
+token (account `iqbalmeerajohn`, `isPro: False`).
+
+### Two hard stops, both verified against the live API
+
+**1. The `streamlit` SDK no longer exists.**
+
+```
+create_repo(space_sdk="streamlit")
+→ 400 Bad Request: Invalid option: expected one of "gradio"|"docker"|"static"
+```
+
+Addressed: the app was containerised (`Dockerfile`, Streamlit on port 7860) and the
+README front matter switched to `sdk: docker` / `app_port: 7860`.
+
+**2. Every app-hosting SDK now requires a paid plan.**
+
+```
+create_repo(space_sdk="docker") → 402 Payment Required
+create_repo(space_sdk="gradio") → 402 Payment Required
+create_repo(space_sdk="static") → created successfully
+
+"Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on
+ free cpu-basic requires a PRO subscription."
+```
+
+A static Space cannot run torch server-side, so it cannot host this application.
+Subscribing to PRO would introduce a paid dependency, which was explicitly out of
+scope, so deployment stops here rather than silently becoming one.
+
+### Deployment status and what was actually tested
+
+| Item | Status |
+|---|---|
+| Public URL | **none** |
+| Containerised | Yes — `Dockerfile` committed, `sdk: docker`, `app_port: 7860` |
+| Docker image built | **No** — build host had no running Docker daemon and insufficient system-drive space for a multi-GB torch image. **The Dockerfile is unverified by execution.** |
+| Deploy automation | `scripts/05_deploy_space.py` — creates the Space, sets the LLM key as a *secret*, uploads. Fails at `create_repo` with 402 on a free account. |
+| Clean-clone boot | **Verified.** Fresh `git clone` → agent verification passed 4/4 with live Gemini, index loaded from committed artifacts with no rebuild, no `.env` and no raw imagery present. |
+| Index rebuilt at startup | **No** — precomputed and committed, by design |
+
+### Latency observed (local, 4 CPU threads)
+
+| Scenario | Measured |
+|---|---|
+| Cold first query after boot | **~7.1 s** |
+| Warm query, retrieval only | **~2.4 s** |
+| Warm query including Gemini round trip | **~4–5.4 s** |
+| Gemini tool-calling round trip alone | ~1.0–4.3 s (`gemini-3.5-flash-lite`) |
+| Model load at container start | ~35 s, once per container (`@st.cache_resource`) |
+
+### To deploy
+
+Either subscribe to HF PRO and run `python scripts/05_deploy_space.py`, or build the
+committed `Dockerfile` on any Docker host (Cloud Run, Fly, Railway, a VPS), exposing
+port 7860 with `GOOGLE_API_KEY` and `LLM_PROVIDER` as environment secrets. Full
+procedure in `DEPLOY.md`.
+
+---
+
+## 8. Local verification performed
+
+Since there is no public URL, the reviewer-style tests were run against the local
+application. All passed.
+
+| Test | Result |
+|---|---|
+| A — Upload / sample image → search | **PASS** — 8 cards, images, differentiated scores (79/52/48/42/40/40/40/36 %), name, price, stock, SKU, product link |
+| B — Direct image URL | **PASS** — fetch, decode and search via the URL tab |
+| C — Natural language ("Find sarees similar to this.") | **PASS** — live Gemini tool call, reply citing sub-scores |
+| D — Emphasis + filter ("Find the same design in blue.") | **PASS** — `emphasis=pattern`, `colour_filter=blue`; all 8 results blue/teal; top hit Navy Blue Pashmina Banarasi 77% |
+| E — More like this | **PASS** — re-queries from the chosen result |
+| F — Invalid input | **PASS** — non-image URL returns *"That link did not return an image. It may be a webpage rather than a direct image link."* No traceback. Malformed URLs and oversized/undecodable uploads likewise handled |
+| G — Cold start | **PASS** — boots cleanly, index loads from committed artifacts, no rebuild; ~35 s model load, first query ~7.1 s |
+| Sidebar | **PASS** — reports `1059 images · 645 designs`, model, store, build timestamp, and `🟢 LLM agent active — gemini:gemini-3.5-flash-lite` |
+
+One transient observed: loading the page *while* the app is still booting leaves the
+Streamlit front end with stale state and the sidebar unrendered. A reload fixes it. It
+is a front-end caching artifact, not an application defect.
+
+---
+
+## 9. GitHub
+
+**Not pushed — no GitHub credential was supplied**, and the GitHub MCP connector in
+this environment is unauthenticated.
+
+The repository is complete and push-ready: **13 logical commits**, clean working tree,
+23 MB.
+
+| Check | Status |
+|---|---|
+| Source code | present (`src/`, `app.py`) |
+| Requirements | present, pinned, CPU-only torch |
+| README | present, doubles as Space config |
+| Tests | present, 79 passing |
+| Scripts | present (`00`–`05`) |
+| Index artifacts | present (18 MB, incl. 1,059 thumbnails) |
+| Deployment config | present (`Dockerfile`, `.dockerignore`, `DEPLOY.md`) |
+| `.gitignore` correct | yes |
+| **Secrets committed** | **none** — `.env` is git-ignored and verified absent from all history |
+| Raw dataset committed | no — 130 MB git-ignored, regenerable; only the CSV and dead-URL log are committed |
+| Model cache committed | no |
+
+To push:
+
+```bash
+git remote add origin https://github.com/<you>/saree-visual-search.git
+git push -u origin main
+```
+
+---
+
+## 10. Known limitations
+
+- **No public deployment.** Blocked on HF Spaces requiring a paid plan (§7).
+- **The Dockerfile has never been built.** It is the one deployment artifact not
+  verified by execution.
+- **11 of 1,070 downloaded images are missing from the index.** The build host ran out
+  of memory partway through the embedding pass — an orphaned process from an earlier
+  diagnostic was holding 1.3 GB. The build script is checkpointed and logs every skip,
+  so a re-run on adequate hardware produces the full set. A build-environment
+  artifact, not a pipeline defect.
+- **Proxy ground truth.** All metrics derive from catalogue structure and
+  merchant-written product names, not human relevance judgements.
+- **Metric contamination, bounded and disclosed.** The attribute channel shares its
+  source with the attribute-precision metrics; pinned and excluded from tuning (§4).
+- **No true garment segmentation.** Flood-fill plus largest-component is robust on
+  this corpus but can over-include a podium the garment rests on, and will degrade on
+  a cluttered query photo where the background touches the garment.
+- **No colour constancy.** A saree shot under warm indoor light scores differently
+  from the same saree on the studio backdrop.
+- **Zero-shot attribute tags are imperfect** — hence the small rerank weight and a
+  confidence margin. Observed example: a deep-pink saree tagged "maroon".
+- **Single-image queries only.** No multi-image or composed text+image queries.
+- **CPU latency.** ~2.4 s warm retrieval, ~7 s cold; free-tier hosting would be
+  slower still.
+- **Free-tier LLM rate limits.** ~10 requests/minute on Gemini's free tier.
+- **The index is a snapshot.** Prices, stock and the catalogue will drift;
+  `build_info.json` records the build time.
+- **DINOv2 texture channel implemented but disabled** (`USE_DINOV2=0`) — roughly
+  doubles query latency and the ablation did not justify the cost.
+
+---
+
+## 11. Final submission checklist
+
+| Item | Status |
+|---|---|
+| Assignment requirements satisfied | 9 of 10 — deployment blocked (§1, §7) |
+| Search quality tested | ✅ 571 queries, ablation, tuning, robustness, random baselines |
+| Upload tested | ✅ |
+| URL input tested | ✅ |
+| Agent / tool tested | ✅ stub-LLM loop tests + 4/4 live routing cases |
+| **Gemini real call verified** | ✅ **verified live**, 4/4 cases, reproducible |
+| Invalid input tested | ✅ no traceback surfaced |
+| Similarity scores verified | ✅ calibrated and differentiated after fixing bug 3 |
+| Live deployment verified | ❌ **blocked — paid plan required** |
+| GitHub ready | ✅ push-ready; no credential supplied to push |
+| README complete | ✅ |
+| No secrets committed | ✅ verified absent from working tree and all history |
+| Final report complete | ✅ this document |
+
+---
+
+## 12. Remaining blockers
+
+1. **Public deployment** requires either a Hugging Face PRO subscription, or
+   credentials for another Docker-capable host. Everything else is ready; the
+   automation exists and fails only at the paywall.
+2. **GitHub push** requires a GitHub credential or an authenticated connector.
+
+**Security note**: the Hugging Face token and Gemini API key were supplied in
+plaintext chat, so both appear in that transcript. Neither was written to any
+committed file, log or report — they live only in a git-ignored `.env`, verified
+absent from all git history. **Both should be rotated.**

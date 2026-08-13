@@ -20,8 +20,8 @@ Built for the TailorTalk internship assignment.
 
 | | |
 |---|---|
-| **Live app** | _see SUBMISSION.md — deployment requires an account credential_ |
-| **Repository** | _see SUBMISSION.md_ |
+| **Live app** | **Not deployed.** Hugging Face Spaces now requires a paid PRO plan for any app-hosting SDK — see [Deployment](#deployment). Runs locally in two commands. |
+| **Repository** | this repository |
 | **Corpus** | 1,059 catalogue images · 645 designs |
 | **Embedding model** | `Marqo/marqo-fashionSigLIP` (fashion-domain SigLIP, ViT-B/16) |
 | **Vector store** | FAISS `IndexFlatIP` — exact cosine |
@@ -662,20 +662,62 @@ python -m pytest tests/ -q
 
 ## Deployment
 
-Target: **Hugging Face Spaces, Streamlit SDK, free CPU tier.** The front matter at
-the top of this README is the Space configuration.
+**Status: not deployed to a public URL.** The application is containerised and
+deploy-ready; the blocker is hosting economics, not the build.
 
-Chosen over Streamlit Community Cloud because that tier's ~1 GB memory ceiling will
-not comfortably hold torch plus a 203M-parameter ViT; over Render because its free
-tier cold-starts slowly and sleeps, which is bad during live grading.
+### What was attempted, and what the platform returned
 
-Four rules the deployment depends on:
+Target was Hugging Face Spaces on the free CPU tier. Two hard stops, both verified
+against the live API rather than assumed:
+
+1. **The `streamlit` SDK no longer exists.** `create_repo(space_sdk="streamlit")`
+   returns `400 Bad Request: Invalid option: expected one of
+   "gradio"|"docker"|"static"`. The app was therefore containerised — see
+   [`Dockerfile`](Dockerfile) — and the front matter switched to `sdk: docker`
+   with `app_port: 7860`.
+2. **App-hosting SDKs now require a paid plan.** Creating either a `docker` or a
+   `gradio` Space returns `402 Payment Required`:
+
+   > Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on
+   > free cpu-basic requires a PRO subscription.
+
+   Probing all three SDKs on the supplied account (`isPro: False`) confirmed it:
+   `gradio` → 402, `docker` → 402, `static` → created successfully. A static Space
+   cannot run torch server-side, so it cannot host this app.
+
+Subscribing to PRO was out of scope, so deployment stops here rather than silently
+becoming a paid dependency.
+
+### What *was* verified in place of a live URL
+
+A **clean-clone boot test**, which is what a deployment actually exercises: the
+repository was cloned to a fresh directory and the full agent verification run from
+that clone. It passed 4/4 routing cases against live Gemini, loading the committed
+index with no rebuild, and with no `.env` and no raw imagery present. The committed
+artifacts are therefore sufficient to run the app from a bare checkout.
+
+The Docker image itself was **not** built — the build host had neither a running
+Docker daemon nor the several GB of free system-drive space a torch image needs. The
+Dockerfile is consequently unverified by execution, and is the one deployment
+artifact that should be built once before relying on it.
+
+### To deploy
+
+`DEPLOY.md` has the full procedure. In short, either:
+
+- **Hugging Face Spaces**: subscribe to PRO, then `python scripts/05_deploy_space.py`
+  (creates the Space, sets `GOOGLE_API_KEY` as a *secret*, uploads); or
+- **any Docker host** (Cloud Run, Fly, Railway, a VPS): build the committed
+  `Dockerfile`, expose port 7860, and set `GOOGLE_API_KEY` and `LLM_PROVIDER` as
+  environment secrets.
+
+Four properties make either path clean:
 
 1. **The index is never built at startup.** Downloading 1,070 images and embedding
-   them would take ~50 minutes and re-run on every cold start. It is precomputed
+   them takes ~50 minutes and would re-run on every cold start. It is precomputed
    and committed.
-2. **Thumbnails are committed** (~1,059 × 256 px). The UI never hot-links
-   `byrappasilk.in`, which has dead URLs and could rate-limit a Space's IP. A
+2. **Thumbnails are committed** (1,059 × 256 px, 6.5 MB). The UI never hot-links
+   `byrappasilk.in`, which has dead URLs and could rate-limit a shared host — a
    reviewer must not see broken image placeholders.
 3. **CPU-only torch wheel** via the `--extra-index-url` line in
    `requirements.txt`. The default wheel pulls ~2.5 GB of CUDA libraries.
@@ -683,8 +725,8 @@ Four rules the deployment depends on:
    the demo.
 
 Total committed size is 23 MB (18 MB index + thumbnails, 4.5 MB evaluation grids,
-0.4 MB code) — comfortably under any hosting limit, and no Git LFS needed. The
-130 MB of raw catalogue images is git-ignored and regenerable.
+0.4 MB code) — no Git LFS needed. The 130 MB of raw catalogue images is git-ignored
+and regenerable.
 
 ---
 
