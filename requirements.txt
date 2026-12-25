@@ -6,7 +6,7 @@ torch==2.13.0
 torchvision==0.28.0
 
 open_clip_torch==3.3.0
-transformers==5.25.0          # required only for the SigLIP text tokenizer
+transformers==5.15.0          # required only for the SigLIP text tokenizer
 safetensors==0.8.0
 huggingface_hub==1.27.0
 
