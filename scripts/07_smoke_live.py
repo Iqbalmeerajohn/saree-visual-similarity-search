@@ -60,6 +60,9 @@ MARKERS: list[tuple[str, re.Pattern[str], bool]] = [
 ]
 
 
+WAKE_BUTTON = re.compile(r"get this app back up", re.IGNORECASE)
+
+
 def log(message: str) -> None:
     print(f"[smoke] {message}", flush=True)
 
@@ -73,6 +76,16 @@ def collect_text(page) -> str:
         except Exception:  # noqa: BLE001 - frame may be detached or still loading
             continue
     return "\n".join(chunks)
+
+
+def wake(page) -> None:
+    """Press Community Cloud's wake-up button when the app has gone to sleep."""
+    for frame in page.frames:
+        button = frame.get_by_role("button", name=WAKE_BUTTON)
+        if button.count():
+            log("app is asleep: waking it")
+            button.first.click()
+            return
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -141,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
                     log(f"PASS: application usable after {elapsed:.1f}s")
                     return 0
 
+                wake(page)
                 log(f"{elapsed:6.1f}s attempt {attempt}: waiting on {missing} "
                     f"({len(observed)} chars of text so far)")
                 slept = min(5, max(args.deadline - (time.monotonic() - started), 0))
