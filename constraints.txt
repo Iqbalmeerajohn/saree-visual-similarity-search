@@ -12,6 +12,6 @@ safetensors==0.8.0
 transformers==5.15.0
 faiss-cpu==1.15.0
 pandas==2.3.3
-pillow==12.1.0
-streamlit==1.55.0
+pillow==13.0.0
+streamlit==1.66.1
 pydantic==2.12.5
